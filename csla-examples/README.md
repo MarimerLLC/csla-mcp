@@ -107,7 +107,8 @@ External Links:
 
 **CSLA 11-only documents (`v11/`):**
 
-- `UpgradingToCsla11.md` - Breaking changes and migration steps from CSLA 10 to CSLA 11
+- `UpgradingToCsla11.md` - Breaking changes and migration steps from CSLA 10 to CSLA 11: checklist, project, data portal, property and collection changes
+- `UpgradingToCsla11Part2.md` - CSLA 10 to 11 upgrade, part 2: transactions, authorization, business rules, serialization, data access, RabbitMQ, ASP.NET Core and Blazor, view models, analyzers
 - `DataPortalExtensions.md` - `[DataPortalExtensions]` strongly typed data portal extension methods
 - `DataPortalOperationDispatch.md` - Generated `IDataPortalOperations` dispatch and why classes should be `partial`
 - `TransactionScopeFactory.md` - `[Transactional]`, `DataOptions` transaction defaults and `ITransactionScopeFactory`
