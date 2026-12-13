@@ -273,6 +273,8 @@ In CSLA 10, `SaveAsync()` and `RefreshAsync()` throw when the operation fails, s
 > ```
 >
 > `RefreshAsync<F>(factory)` is obsolete (CS0618); call `RefreshAsync(factory)`. `SaveAsync()` returns `Task<T?>` and waits up to `BusyTimeout` (30 seconds) for a busy `Model`; use `SaveAsync(CancellationToken)` to control the wait. New events: `Saved`, `ModelChanging`, `ModelChanged`. On WPF, override `OnModelChanging` instead of `OnModelChanged` to run code before event handlers move to the new model. See `v11/ViewModels.md`.
+>
+> **CSLA 11:** After a save stops because the `Model` is invalid, `ViewModelErrorText` follows the model's validation errors as the user edits and becomes empty once the model is valid, so bind it directly. `TriggerAction` and `InvokeMethod` pick an overload they can call (`(sender, ExecuteEventArgs)` first, then parameterless), so `MethodName="SaveAsync"` works against the overloaded view model `SaveAsync` instead of throwing `AmbiguousMatchException`; a name with no such overload throws `NotSupportedException`. An exception from an `async` target method is now raised on the UI thread instead of being lost. See `v11/ViewModels.md`.
 
 ## Multi-Tier Configuration
 

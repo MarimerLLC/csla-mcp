@@ -127,8 +127,21 @@ public partial class OrderEdit : BusinessBase<OrderEdit>
     public partial int Id { get; private set; }
     public partial DateTime OrderDate { get; set; }
     
-    // Child object property
+    // Child object property: not-null (nullable enabled, no default value),
+    // so every [Create] and [Fetch] must load it
     public partial OrderItemEdit Item { get; private set; }
+
+    [Create]
+    private async Task Create([Inject] IChildDataPortal<OrderItemEdit> itemPortal)
+    {
+        LoadProperty(OrderDateProperty, DateTime.Today);
+
+        // Create the child using child data portal
+        var item = await itemPortal.CreateChildAsync();
+        LoadProperty(ItemProperty, item);
+
+        await BusinessRules.CheckRulesAsync();
+    }
 
     [Fetch]
     private async Task Fetch(int id, [Inject] IOrderDal dal, [Inject] IChildDataPortal<OrderItemEdit> itemPortal)
@@ -176,6 +189,40 @@ Parents create children using `IChildDataPortal<T>`:
 // In parent's Create or Fetch operation
 var child = await childPortal.CreateChildAsync();
 LoadProperty(ChildProperty, child);
+```
+
+### Not-Null Child Properties
+
+In a nullable-enabled project, a non-nullable child property (`public partial OrderItemEdit Item { get; private set; }`) is generated with `RegisterNotNullProperty` and no default value. Its getter returns `OrderItemEdit` (no `!`), and CSLA enforces it:
+
+* **Load it in every parent `[Create]`, `[Fetch]`, `[CreateChild]` and `[FetchChild]`.** At the end of each of those operations, and at the start and end of Update, the data portal throws `InvalidOperationException` naming the property if it is still null (wrapped in `DataPortalException` for `IDataPortal<T>` callers). Analyzer CSLA0033 warns about an operation that doesn't load it.
+* `LoadProperty(ItemProperty, null)` or `Item = null` throws `ArgumentNullException`.
+* If the child is optional (some orders have no item), declare it `public partial OrderItemEdit? Item { get; private set; }`.
+
+The same applies to a child object's own not-null properties: the child data portal checks each child at the end of `[CreateChild]` and `[FetchChild]`, and when a dirty child is saved. A `BusinessBase` child that holds not-null properties without a default (for example its own child list) **must declare its own `[CreateChild]` that loads them**. The inherited `Child_Create()` loads nothing, so `CreateChildAsync()` would fail (CSLA0033 reports the type).
+
+```csharp
+[CslaImplementProperties]
+public partial class OrderLineEdit : BusinessBase<OrderLineEdit>
+{
+    public partial string ProductName { get; set; }          // string: default string.Empty, nothing to load
+    public partial LineNoteList Notes { get; private set; }  // child list: must be loaded
+
+    [CreateChild]
+    private async Task CreateChild([Inject] IChildDataPortal<LineNoteList> notesPortal)
+    {
+        LoadProperty(NotesProperty, await notesPortal.CreateChildAsync());
+        await BusinessRules.CheckRulesAsync();
+    }
+
+    [FetchChild]
+    private async Task FetchChild(OrderLineData data, [Inject] IChildDataPortal<LineNoteList> notesPortal)
+    {
+        LoadProperty(ProductNameProperty, data.ProductName);
+        LoadProperty(NotesProperty, await notesPortal.FetchChildAsync(data.Notes));
+        await BusinessRules.CheckRulesAsync();
+    }
+}
 ```
 
 ### Fetching Children Efficiently in Lists
@@ -237,7 +284,7 @@ private async Task FetchChild(OrderItemData data)
 
 In CSLA 11, only methods with one of these attributes are called. Legacy names such as `Child_Create`, `Child_Fetch`, `Child_Insert`, `Child_Update` or `Child_DeleteSelf` without an attribute are ignored (analyzer `CSLA0014` warns and its code fix adds the attribute). Watch for the silent case: `BusinessBase<T>` has its own `[CreateChild]`-marked `Child_Create()` that only checks business rules, so an attribute-less `Child_Create()` in your class is skipped without any error.
 
-If a child has no `[CreateChild]` method of its own, `CreateChildAsync()` with no criteria uses that base `Child_Create()`, which checks the object's business rules.
+If a child has no `[CreateChild]` method of its own, `CreateChildAsync()` with no criteria uses that base `Child_Create()`, which checks the object's business rules. It loads nothing, so a child with not-null properties without a default value needs its own `[CreateChild]` (see [Not-Null Child Properties](#not-null-child-properties)).
 
 ### Strongly Typed Child Data Portal Calls (Optional)
 

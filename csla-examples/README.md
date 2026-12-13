@@ -107,7 +107,8 @@ External Links:
 
 **CSLA 11-only documents (`v11/`):**
 
-- `UpgradingToCsla11.md` - Breaking changes and migration steps from CSLA 10 to CSLA 11
+- `UpgradingToCsla11.md` - Breaking changes and migration steps from CSLA 10 to CSLA 11: checklist, project, data portal, property and collection changes
+- `UpgradingToCsla11Part2.md` - CSLA 10 to 11 upgrade, part 2: transactions, authorization, business rules, serialization, data access, RabbitMQ, ASP.NET Core and Blazor, view models, analyzers
 - `DataPortalExtensions.md` - `[DataPortalExtensions]` strongly typed data portal extension methods
 - `DataPortalOperationDispatch.md` - Generated `IDataPortalOperations` dispatch and why classes should be `partial`
 - `TransactionScopeFactory.md` - `[Transactional]`, `DataOptions` transaction defaults and `ITransactionScopeFactory`
@@ -117,7 +118,9 @@ External Links:
 - `SequentialAsyncRules.md` - `IsSequential` async rules that run in priority order, and async rule completion order (idle last, `WaitForIdle`, `IHostRules.PropertyIdle`)
 - `CalculatedProperties.md` - `[CalculatedProperty]` for rule-calculated values that aren't serialized and don't mark the object dirty
 - `ViewModels.md` - `Csla.Mvvm.ViewModel<T>` and the Blazor/XAML view models: `SaveAsync`/`RefreshAsync` error handling, `ManageObjectLifetime`, Windows Forms usage
-- `AspNetCoreModelBinding.md` - `CslaModelBinder`: binding child objects and child lists, `TryUpdateModelAsync`, `[BindNever]`/`[Bind]`
+- `AspNetCoreModelBinding.md` - `CslaModelBinder`: binding child objects and child lists, `TryUpdateModelAsync`, `[BindNever]`/`[Bind]`, public-setter-only binding (keys from the route), ModelState errors for rejected values
+- `RabbitMqDataPortalConfiguration.md` - RabbitMQ channel in CSLA 11: durable queues, `RabbitMqQueueType`, RabbitMQ 4, `PRECONDITION_FAILED` on upgrade, URI ports and percent-encoded credentials
+- `SqlClientDataAccess.md` - `Csla.Data.SqlClient` on `Microsoft.Data.SqlClient` 8: Entra ID needs `Microsoft.Data.SqlClient.Extensions.Azure`, changed connection defaults, no `Azure.Identity`
 - `TrimmingAndNativeAot.md` - Writing CSLA code for trimmed and NativeAOT apps
 
 ## Document Relationships

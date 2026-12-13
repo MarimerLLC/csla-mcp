@@ -323,12 +323,26 @@ invoice.Remove(item);
 ### Saving Changes
 
 ```csharp
-// Option 1: SaveAndMerge - continue using same reference
-await invoice.SaveAndMergeAsync();
-
-// Option 2: Save - get new reference
+// Option 1: SaveAsync - use the returned object (recommended in code that owns the reference)
 invoice = await invoice.SaveAsync();
+
+// Option 2: SaveAndMergeAsync - keep the same instance (UI data binding holds a reference to it)
+await invoice.SaveAndMergeAsync();
 ```
+
+`SaveAndMergeAsync()` merges the saved document into the instance you called it on: its properties **and** its items. Afterwards inserted items have their saved values (for example the database `Id` set in `[InsertChild]`) and `IsNew == false`, deleted items are gone from the deleted list, and `invoice.IsDirty == false`, so the next save doesn't insert duplicates or delete rows again. Items are matched by their `Identity` (`IBusinessObject.Identity`), which survives the round trip through the data portal. A view model's `SaveAsync()` (`Csla.Mvvm.ViewModel<T>`, the Blazor and XAML view models) merges the same way, so `vm.Model` stays the same instance.
+
+```csharp
+invoice.RemoveAt(0);                          // an existing item, deleted on save
+var item = await itemPortal.CreateChildAsync();
+item.ProductName = "Widget";
+invoice.Add(item);                            // a new item, inserted on save
+
+await invoice.SaveAndMergeAsync();
+// item.Id is the new database id, item.IsNew == false, invoice.IsDirty == false
+```
+
+> In 11.0.0-beta.1 and earlier, `SaveAndMergeAsync()` (and the view model's `SaveAsync()`) on a document merged only its properties: inserted items stayed `IsNew` with `Id` 0 and the document stayed dirty. On those versions use `invoice = await invoice.SaveAsync();`.
 
 ### Iterating Over Children
 
@@ -384,6 +398,15 @@ This means a single check on `invoice.IsValid` validates the entire object graph
 Every operation method needs its attribute (`[Create]`, `[Fetch]`, `[Insert]`, `[Update]`, `[DeleteSelf]`, `[Delete]` for a root; `[CreateChild]`, `[FetchChild]`, `[InsertChild]`, `[UpdateChild]`, `[DeleteSelfChild]` for children). The data portal no longer finds `DataPortal_XYZ`/`Child_XYZ` methods by name.
 
 When the document is used as a child, `BusinessDocumentBase` provides a `Child_UpdateAsync` method marked `[UpdateChild]` that saves the deleted and changed child items, so you don't need to write one. If you override the synchronous `Child_Update(params object[])` helper instead, add `[UpdateChild]` to the override.
+
+### Not-Null Properties
+
+`BusinessDocumentBase` derives from `BusinessBase<T>`, so its managed properties follow the CSLA 11 not-null rules (see `NullableProperties.md`). In a nullable-enabled project the generator registers non-nullable properties with `RegisterNotNullProperty`:
+
+* `string` properties (`InvoiceNumber`, `CustomerName`) default to `string.Empty`, and value types are never null, so `InvoiceEdit` needs nothing extra.
+* The embedded child items are list entries, not managed properties, so a document with no items is valid. Each item is checked by the child data portal.
+* A managed property that holds a child object (for example `public partial BillingAddressEdit BillingAddress { get; private set; }`) has no default value: load it in every `[Create]` and `[Fetch]` (and `[CreateChild]`/`[FetchChild]` when the document is a child), or declare it `T?`. Otherwise the data portal throws `InvalidOperationException` (wrapped in `DataPortalException` for `IDataPortal<T>` callers), and analyzer CSLA0033 warns at build time.
+* A document used as a child that holds such a property needs its own `[CreateChild]`; the inherited one loads nothing.
 
 ### Add and Remove
 

@@ -378,6 +378,25 @@ var person = await portal.GetByIdAsync(id);
 
 This means adding `[DataPortalExtensions]` to an existing class (or assembly) can produce many CSLA0025 warnings in calling code. Use "Fix all occurrences" or migrate gradually.
 
+**Razor files.** Calls in `.razor` and `.cshtml` files, in markup and in `@code` blocks, are reported at their line in the Razor file. The code fix is not offered there (the diagnostic is in generated C#), so change those calls by hand:
+
+```razor
+@inject IDataPortal<PersonEdit> portal
+
+@code {
+    private PersonEdit? person;
+    [Parameter] public int Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Wrong (CSLA0025): person = await portal.FetchAsync(Id);
+        person = await portal.GetByIdAsync(Id);
+    }
+}
+```
+
+**Referenced assemblies.** Calls for a business class declared in another assembly (for example a business library used by a Blazor or ASP.NET Core app) are reported too. The analyzer can't see that class's private operation methods, so it uses the extension methods generated in that assembly, which carry `[GeneratedDataPortalExtension("FetchAsync")]` (naming the data portal method they replace). A business assembly built with an earlier CSLA 11 prerelease has no such attributes; rebuild it with the current `Csla` package before expecting CSLA0025 in the calling project.
+
 ## Related
 
 * [DataPortalOperationDispatch.md](DataPortalOperationDispatch.md) - the always-on operations generator and operation names

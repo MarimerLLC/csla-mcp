@@ -128,6 +128,49 @@ string tracking = command.TrackingNumber;
 * `CommandBase` no longer contains private "not supported" `DataPortal_XYZ` methods, so calling an operation a command doesn't implement (such as fetch) fails with the data portal's normal "method not found" error.
 * If the command holds business objects in managed properties, the server-side data portal waits after create, fetch or execute until those objects are idle (their async rules finished) before returning the command, and throws `TimeoutException` after `DefaultWaitForIdleTimeoutInSeconds` (default 90). Objects kept in private fields aren't covered: `await obj.WaitForIdle()` in the `Execute` method.
 
+## Not-Null Properties in Commands (CSLA 11)
+
+In a nullable-enabled project the generator registers each non-nullable command property with `RegisterNotNullProperty`. `bool`, `int`, `DateTime` and other value types are never null, and a `string` (such as `TrackingNumber` above) defaults to `string.Empty`, so the examples above need nothing extra. A non-`string` reference property has no default value:
+
+* The data portal checks the command at the **end of `[Execute]`** and throws `InvalidOperationException` naming every not-null property that is still null (wrapped in `DataPortalException` for `IDataPortal<T>` callers; read `BusinessException`). **Load every output object on every path through `[Execute]`**, or declare it `T?`.
+* A command's `[Create]` isn't checked, and the inputs of a command sent with `ExecuteAsync(command)` aren't checked before `[Execute]` runs, so a not-null input can still be null inside `[Execute]`. Pass required reference-type inputs as criteria instead, or declare them `T?` and check them.
+* Writing null to a not-null non-`string` property throws `ArgumentNullException`.
+
+```csharp
+[CslaImplementProperties]
+public partial class ShipOrder : CommandBase<ShipOrder>
+{
+    // Output object: not-null, so every [Execute] path must load it
+    public partial ShipmentResult Result { get; private set; }
+
+    // Optional output: nullable, not checked
+    public partial string? Warning { get; private set; }
+
+    [Execute]
+    private async Task Execute(int orderId, ShippingOptions options, [Inject] IOrderDal dal)
+    {
+        // Required reference-type input passed as criteria, not as a not-null property
+        var result = await dal.ShipOrderAsync(orderId, options);
+        LoadProperty(ResultProperty, result);
+        if (result.IsDelayed)
+            LoadProperty(WarningProperty, "Shipment is delayed");
+    }
+}
+```
+
+```csharp
+// Wrong: Result is left null when the order is already shipped, so the data portal
+// throws InvalidOperationException after Execute returns
+if (alreadyShipped) return;
+
+// Right: load a value on every path, or declare the property ShipmentResult?
+if (alreadyShipped)
+{
+    LoadProperty(ResultProperty, ShipmentResult.AlreadyShipped);
+    return;
+}
+```
+
 ## Property Access in Commands
 
 * Use `LoadProperty()` to set output values in the `Execute` method

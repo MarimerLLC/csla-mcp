@@ -15,7 +15,7 @@ This document applies to CSLA 11. All CSLA view models share one implementation,
 
 * `SaveAsync()` and `RefreshAsync(...)` **don't throw**. Check `Exception` and `ViewModelErrorText` after the call, or handle the `Error` event. Don't wrap them in `try`/`catch` to detect failure.
 * `SaveAsync()` returns `Task<T?>`: the saved `Model`.
-* An invalid `Model` isn't saved: `SaveAsync` sets `ViewModelErrorText` to the model's error text **without** setting `Exception` or raising `Error`. Check both properties.
+* An invalid `Model` isn't saved: `SaveAsync` sets `ViewModelErrorText` to the model's error text **without** setting `Exception` or raising `Error`. Check both properties. That text then follows the model's validation errors as the user edits, and becomes empty once the model is valid, so bind `ViewModelErrorText` directly; don't clear it yourself.
 * `RefreshAsync` takes a `Func<Task<T?>>`: `await vm.RefreshAsync(async () => await portal.FetchAsync(id));`. If it fails, `Model` is set to `null`.
 * `ManageObjectLifetime` (n-level undo) defaults to `true` on WPF, MAUI and Avalonia, and `false` on Blazor and `Csla.Mvvm.ViewModel<T>` created with the public constructor.
 * Override `OnModelChanged(T? oldValue, T? newValue)` (Blazor's parameterless `OnModelChanged()` is gone).
@@ -63,7 +63,9 @@ Other `SaveAsync` behavior:
 * Waits up to `BusyTimeout` for a busy model (for example async rules still running); after that it captures a `TimeoutException`. Pass a `CancellationToken` to control the wait yourself.
 * Does nothing if `Model` is `null` (no `Saved` event). If the model doesn't implement `ISavable`, `DoSaveAsync` throws `InvalidOperationException`, which `SaveAsync` captures.
 * With `ManageObjectLifetime = true`, saves a clone with edits committed and calls `ApplyEdit` on `Model` only after the save succeeds. If the save fails, `DoCancel` still restores the values from before the edit.
+* When `Model` is an editable object (`BusinessBase<T>`, including `BusinessDocumentBase<T, C>`), the saved result is merged into the **same** `Model` instance, as `SaveAndMergeAsync` does: new objects get their saved values (such as database ids), a document's inserted items get their ids, deleted items leave the deleted list, and the model is no longer dirty. Other models (such as an editable root list) are replaced by the saved object.
 * Raises `Saved` after a successful save.
+* `ViewModelErrorText` from an invalid model tracks the model (it updates on each property or child change and clears when the model is valid). `ViewModelErrorText` from an exception stays until the next `SaveAsync` or `RefreshAsync`.
 
 An authorization rule that throws while the status properties (`CanSave`, `CanEditObject`, ...) are calculated is captured the same way (`Exception`, `ViewModelErrorText`, `Error`), and the status properties keep their previous values.
 
@@ -176,6 +178,20 @@ XAML-specific rules:
 * On MAUI, `BeginAddNew` is obsolete; use `DoAddNew`.
 * On WPF, override `OnModelChanging` instead of `OnModelChanged` to run code before event handlers move to the new model.
 * The permission properties (`CanCreate`, `CanDelete`, `CanAddNew`, `CanRemove`, `CanCreateObject`, ...) use `HasPermissionAsync`; with async rules they start `false` and raise `PropertyChanged` when the rules complete.
+
+### WPF `TriggerAction` and `InvokeMethod`
+
+`Csla.Xaml.TriggerAction` and the `InvokeMethod` attached properties (WPF only) call a public method by name. When the name is overloaded they pick the overload they can call: `(object sender, ExecuteEventArgs e)` first, then a parameterless one. So `MethodName="SaveAsync"` works against the view model's overloaded `SaveAsync`: on `Csla.Xaml.ViewModel<T>` it calls `SaveAsync(object, ExecuteEventArgs)`, and on `ViewModelBase<T>` it calls `SaveAsync()`.
+
+```xml
+<Button Content="Save" x:Name="SaveButton" IsEnabled="{Binding CanSave}" />
+<Button Content="Cancel" x:Name="CancelButton" IsEnabled="{Binding CanCancel}" />
+<csla:TriggerAction TargetControl="{Binding ElementName=SaveButton}" MethodName="SaveAsync" />
+<csla:TriggerAction TargetControl="{Binding ElementName=CancelButton}" MethodName="Cancel" />
+```
+
+* An overloaded name with no `(sender, ExecuteEventArgs)` or parameterless overload, or with two `(sender, ExecuteEventArgs)` overloads, throws `NotSupportedException`. Give a custom method one of those signatures.
+* An exception from an `async` target method (other than `OperationCanceledException`) is raised on the UI thread, like one from a synchronous method. The view model's `SaveAsync` doesn't throw (it sets `Exception`/`ViewModelErrorText`), but a custom `async` method that throws now reaches your unhandled-exception handler; catch exceptions in such methods.
 
 ## Windows Forms and other UI frameworks
 

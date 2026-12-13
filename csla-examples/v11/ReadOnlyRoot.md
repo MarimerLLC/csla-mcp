@@ -148,6 +148,29 @@ No Create, Insert, Update, Delete, or DeleteSelf operations.
 
 The method must have the `[Fetch]` attribute. In CSLA 11 the data portal no longer finds a method named `DataPortal_Fetch` by name. The read-only base classes also no longer contain private "not supported" `DataPortal_XYZ` methods, so calling an unsupported operation (such as an update) fails with the data portal's normal "method not found" error instead of a `NotSupportedException`.
 
+### Not-Null Properties
+
+In a nullable-enabled project the generator registers each non-nullable property of a `ReadOnlyBase` type with `RegisterNotNullProperty`, and the data portal checks them at the end of `[Fetch]`:
+
+* `string` properties default to `string.Empty`, and value types are never null, so `CustomerInfo` above needs nothing extra. A denied read of `Email` returns `string.Empty`.
+* A non-`string` reference property, such as a child object or list, has no default value. **Every `[Fetch]` overload must load it**, or the data portal throws `InvalidOperationException` naming the property (wrapped in `DataPortalException` for `IDataPortal<T>` callers). Analyzer CSLA0033 warns at build time.
+* If only some fetch overloads load a property, or it can be absent, declare it `T?`.
+* A non-`string` reference property with a read authorization rule returns null on a denied read: declare it `T?` (analyzer CSLA0034).
+
+```csharp
+public partial OrderItemInfoList RecentOrders { get; private set; }   // not-null: load in every [Fetch]
+public partial CreditSummary? Credit { get; private set; }            // nullable: may be absent or hidden
+
+[Fetch]
+private async Task Fetch(int id, [Inject] ICustomerDal dal, [Inject] IChildDataPortal<OrderItemInfoList> ordersPortal)
+{
+    var data = await dal.GetAsync(id) ?? throw new KeyNotFoundException($"Customer {id} not found");
+    LoadProperty(IdProperty, data.Id);
+    LoadProperty(NameProperty, data.Name);
+    LoadProperty(RecentOrdersProperty, await ordersPortal.FetchChildAsync(id));
+}
+```
+
 ### Performance
 
 Read-only objects are lighter weight than editable objects:

@@ -7,6 +7,7 @@ By default the data portal calls data portal operation methods (`[Create]`, `[Fe
 > - The `[ObjectFactory]` attribute and the `ObjectFactory` base class apply to all supported CSLA versions (9, 10, and 11).
 > - **Multiple criteria parameters and method-level `[Inject]` parameters on factory methods** require **CSLA 10.2 or later**. In earlier versions a factory method takes no criteria or exactly one criteria parameter, and gets dependencies only through its constructor.
 > - **CSLA 11:** creating a *child* of an `[ObjectFactory]` type calls the business class's `[CreateChild]` method. See [Child Create in CSLA 11](#child-create-in-csla-11).
+> - **CSLA 11 (and 10.3):** a remote save or command execute works when the client can't load the factory type. See [The [ObjectFactory] Attribute](#the-objectfactory-attribute).
 
 The encapsulated model is recommended for most applications (see [DataPortalGuide.md](DataPortalGuide.md)). Use the ObjectFactory model when you need strict separation between the business class and its persistence code. The trade-off is that the factory has to manipulate the business object's internal state with helper methods such as `LoadProperty`, `MarkOld`, and `BypassPropertyChecks`.
 
@@ -61,6 +62,8 @@ The factory type can be given as a `Type` or as an assembly-qualified type name 
 ```
 
 The string form lets the business assembly avoid referencing the assembly that contains the factory.
+
+> **CSLA 11 (and 10.3):** With a remote data portal, the client doesn't need to load the factory type. Saving an `[ObjectFactory]` object (including one marked for deletion with `Delete()`) and executing an `[ObjectFactory]` command object now work when only the server has the factory's assembly; in earlier versions they threw `InvalidOperationException` ("Factory type or assembly could not be loaded") on the client before calling the server (create and fetch already worked). With a local data portal, a factory type that can't be loaded on save or execute is reported as a `DataPortalException` whose `BusinessException` is that `InvalidOperationException`, as create and fetch already were; catch `DataPortalException`, not `InvalidOperationException`.
 
 ### Factory Method Names
 
@@ -369,6 +372,7 @@ The `ObjectFactory` base class exposes these `protected` members:
 | `SetIsReadOnly(obj, value)` | Sets `IsReadOnly` on read-only lists |
 | `FieldExists(obj, propertyInfo)` | Checks whether a managed field has been loaded |
 | `GetDeletedList<C>(list)` | Gets the deleted items of an editable collection |
+| `VerifyNotNullInvariant(obj)` | **CSLA 11:** Throws `InvalidOperationException` if a not-null property of `obj` is null or was never loaded. Call it on each child or list item the factory builds by hand; the data portal checks only the root a factory returns |
 
 `LoadProperty` and `ReadProperty` work on any object that implements `IManageProperties`, which includes all CSLA business base classes.
 

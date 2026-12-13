@@ -69,6 +69,8 @@ using (rabbitMqPortal)
 }
 ```
 
+> **CSLA 11:** The channel works with RabbitMQ 4. The server queue and a named reply queue (`?reply=name`) are declared **durable** by default (CSLA 10 declared them transient, which RabbitMQ 4 denies). Choose the type with `RabbitMqPortalOptions.QueueType` and `RabbitMqProxyOptions.ReplyQueueType` (`RabbitMqQueueType.Durable`, `Quorum` or `Transient`). On a RabbitMQ 3.x broker that still has the transient queue CSLA 10 created, `StartListening` fails with `PRECONDITION_FAILED` (406) until you delete the queue or set the type to `Transient`. Use `await portal.StartListening();` instead of `_ = ...` so that failure is reported. See `v11/RabbitMqDataPortalConfiguration.md`.
+
 ### URI Format
 
 The RabbitMQ URI format is:
@@ -95,6 +97,8 @@ rabbitmq://localhost:5672/myqueue
 rabbitmq://guest:guest@localhost:5672/dataportal
 rabbitmq://admin:secret@rabbitmq.example.com/csla-dataportal
 ```
+
+> **CSLA 11:** The port in the URI is used (CSLA 10 ignored it and always connected to 5672), and the user name and password are percent-decoded: encode reserved characters (`@` as `%40`, `:` as `%3A`, `/` as `%2F`, `%` as `%25`), for example with `Uri.EscapeDataString(password)`. See `v11/RabbitMqDataPortalConfiguration.md`.
 
 ### Server with Custom Portal Factory
 

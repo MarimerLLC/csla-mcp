@@ -221,6 +221,10 @@ private async Task FetchChild(OrderItemData data)
 }
 ```
 
+### Not-Null Properties in Items
+
+`BusinessListBase` has no managed properties, so the CSLA 11 not-null check never applies to the list itself. It applies to each item: in a nullable-enabled project, an item's non-nullable generated properties are not-null properties, and the child data portal checks the item at the end of `[CreateChild]`/`[FetchChild]` and when a dirty item is saved. An item's `[FetchChild]` method must therefore load every not-null child object it holds, and an item with such properties needs its own `[CreateChild]` (see `EditableChild.md`). Always create items through `IChildDataPortal<T>`, never with `new`, or they aren't checked.
+
 ## Strongly Typed Data Portal Calls (Optional)
 
 With `[DataPortalExtensions(Prefix = "Portal")]` on the list class, the bundled source generator creates `PortalCreateAsync()` and `PortalFetchAsync()` extension methods on `IDataPortal<OrderItemList>` that match the `[Create]` and `[Fetch]` criteria parameters (here, none):

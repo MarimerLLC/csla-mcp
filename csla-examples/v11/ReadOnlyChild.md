@@ -99,6 +99,10 @@ public partial class OrderInfo : ReadOnlyBase<OrderInfo>
 }
 ```
 
+In a nullable-enabled project, `Item` is generated as a not-null property with no default value, so **every `[Fetch]` (or `[FetchChild]`) of the parent must load it**. Otherwise the data portal throws `InvalidOperationException` naming `Item` at the end of the fetch (wrapped in `DataPortalException` for `IDataPortal<T>` callers), and analyzer CSLA0033 warns at build time. If some orders have no item, declare it `public partial OrderItemInfo? Item { get; private set; }` and load it only when present.
+
+The child's own properties are checked the same way at the end of its `[FetchChild]`. In `OrderItemInfo`, the `string` and value-type properties need nothing extra; a denied read of `Price` returns `0`. A non-`string` reference property with a read authorization rule should be declared `T?` (analyzer CSLA0034).
+
 ## Read-Only Child vs Editable Child
 
 ### Read-Only Child (ReadOnlyBase)

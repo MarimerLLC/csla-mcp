@@ -184,6 +184,8 @@ int recordsAffected = safeReader.RecordsAffected;
 
 `SafeSqlDataReader` is a specialized version of `SafeDataReader` that provides additional functionality when working specifically with SQL Server through `SqlDataReader`.
 
+> **CSLA 11:** `Csla.Data.SqlClient` references `Microsoft.Data.SqlClient` 8.0.0 and no longer references `Azure.Identity`. A connection string with `Authentication=Active Directory ...` (Entra ID) needs the `Microsoft.Data.SqlClient.Extensions.Azure` 8.x package in the app that opens the connection, or opening it fails at run time. `MultiSubnetFailover` now defaults to `true`, and waiting for a pooled connection counts against the connection timeout. See `v11/SqlClientDataAccess.md`.
+
 ### Basic Usage
 
 ```csharp

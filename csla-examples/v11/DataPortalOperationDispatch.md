@@ -63,7 +63,10 @@ Only methods with an operation attribute are considered (CSLA 11 no longer finds
 For each `partial` class that declares operation methods, the generator adds a partial declaration containing:
 
 1. **A nested `IDataPortalOperations` interface.** It is `internal`, marked `[EditorBrowsable(EditorBrowsableState.Never)]`, and has one member per operation method. The class implements it explicitly, and each member forwards to your method.
-2. **`Csla.Server.IDataPortalOperationMapping`** (criteria-based dispatch) and **`Csla.Server.IDataPortalOperationNamedMapping`** (name-based dispatch). These are only generated for concrete (non-abstract) classes, and each is skipped if your class already implements that interface itself.
+2. **`Csla.Server.IDataPortalOperationMapping`** (criteria-based dispatch) and **`Csla.Server.IDataPortalOperationNamedMapping`** (name-based dispatch). These are only generated for concrete (non-abstract) classes, and each is skipped if your class already implements that interface itself. They cover the operation methods the class declares **and** the ones it inherits (see [Operation methods on a base class](#operation-methods-on-a-base-class)).
+3. **`Csla.Server.IDataPortalOperationMappingScope`** (concrete classes). Its `bool KnowsAllOperations()` tells the data portal whether the generated code knows every operation method of the runtime object; it returns `false` for an object of a non-`partial` subclass that declares operation methods of its own, and the data portal then uses reflection for that object.
+
+Nothing is generated for a class that declares no operation methods, even if it is `partial`. Such a class uses the generated code of its nearest concrete base class that has some, or reflection if there is none (for example when the only base class with operations is `abstract`).
 
 For the `PersonEdit` class above, the generated interface part looks like this (shortened):
 
@@ -145,13 +148,98 @@ The generated code behaves the same way as reflection-based dispatch:
 
 ### What is left to reflection
 
-Some methods are never handled by generated code and always go through reflection:
+Reflection still works for every case below; you only lose the benefits of generated code. Some methods are never handled by generated code:
 
 * Operation methods with `ref` or `out` parameters (analyzer CSLA0019 reports these as errors anyway).
-* A method whose only parameter is `object[]`, because it receives the whole criteria array.
-* Operation methods declared in a base class. The generated mapping of a class only covers the methods it declares itself. An abstract base class gets only the `IDataPortalOperations` interface; operations it declares are dispatched by reflection when a concrete subclass is used.
-* Methods whose criteria use a type parameter of a generic class are excluded from name-based dispatch (criteria-based dispatch still handles them).
+* A method whose only parameter is `object[]` (it receives the whole criteria array), unless it is `params object[]` and the only method of its operation kind, as with the editable lists' inherited `Child_UpdateAsync(params object[])`, which generated code calls.
+* A method, declared or inherited, that takes or returns a `private` or `protected` nested type, which the generated internal interface can't name. The class still compiles (no CS0051).
+* An inherited method hidden by another member with the same name in an intermediate base class, or an inherited method that is `internal` to another assembly.
+* Every call of an operation kind (for example all `[CreateChild]` calls) when the class declares a generic operation method of that kind, or marks a method with a subclass of that operation attribute.
+* A `null` criteria value when another method of the same operation with the same number of criteria could also take it. For example, with `Fetch(string name)` and `Fetch(object key)`, `FetchAsync((string?)null)` goes to reflection (which prefers `object` for `null`); with `Fetch(int id, string? name)` and `Fetch(Guid id, string? name)` a `null` name is dispatched by generated code.
+* Criteria that use a type parameter when another operation method of the class could get the same operation name for some type argument (`Fetch(MyCriteria<T>)` next to `Fetch(MyCriteria<int>)`, or `Fetch(T)` next to any other `Fetch` with criteria), or that use both a type parameter and `dynamic`.
+* All calls on an object of a non-`partial` subclass that declares operation methods of its own (see below).
 * Overloads that the data portal cannot choose between (see CSLADP009 below).
+
+## Operation methods on a base class
+
+The generated dispatch of a concrete `partial` class also calls the operation methods it **inherits**, so operations can live on a shared base class. This includes CSLA's own base methods: `BusinessBase.Child_Create()` (`[CreateChild]`) and the editable lists' `Child_UpdateAsync(params object[])` (`[UpdateChild]`).
+
+```csharp
+public class MyCriteria<T>
+{
+    public int Id { get; set; }
+}
+
+public abstract partial class AppBase<T> : BusinessBase<T>
+    where T : AppBase<T>
+{
+    [Create, RunLocal]
+    protected virtual void Create(MyCriteria<T> criteria)
+    {
+        BusinessRules.CheckRules();
+    }
+
+    [InsertChild]
+    protected virtual void InsertChild() { }
+}
+
+// Generated code for Customer calls Create(MyCriteria<Customer>), InsertChild and Update directly
+public partial class Customer : AppBase<Customer>
+{
+    [Update]
+    private void Update() { }
+}
+```
+
+The generated code picks a method exactly as reflection does:
+
+* `private` methods of a base class are not inherited operation methods.
+* An `override` is called virtually, even if it doesn't repeat the operation attribute.
+* If the class declares a member with the same name as an inherited operation method, the inherited one is called through `base`.
+* When several methods could take the criteria, it uses the reflection scores (3 per exact parameter type, 2 per assignable type, 1 for `object`, minus one per inheritance level, plus one per `[Inject]` parameter) and only calls a method no other method could tie or beat; otherwise the call goes to reflection.
+* A `null` criteria value is passed to a reference type or `Nullable<T>` parameter when no other method of that operation with the same criteria count could take the criteria.
+* A declared method and an inherited method that map to the same operation are reported at the declared method by **CSLADP002** / **CSLADP009**; a tie is an ambiguous match at run time, as with reflection.
+
+### Criteria that use a type parameter
+
+For `Create(MyCriteria<T>)` on a generic base class the operation name depends on the type argument (`Create__MyCriteria_1_Customer` for `Customer`). The base class's generated code computes that name at run time, so a subclass that declares **no** operation methods is dispatched by name through the base class's code, whether or not the subclass is `partial` and even if the base class is in another assembly. This requires the base class to be concrete (an abstract class gets no mapping):
+
+```csharp
+public partial class AppBase<T> : BusinessBase<T>   // concrete, so it gets the generated mapping
+    where T : AppBase<T>
+{
+    [Create, RunLocal]
+    protected virtual void Create(MyCriteria<T> criteria) { }
+}
+
+// No generated code of its own: AppBase<Customer>'s generated code calls Create(MyCriteria<Customer>)
+public class Customer : AppBase<Customer>
+{
+}
+```
+
+### Subclasses that aren't partial
+
+* A subclass that is not `partial` and **declares no operation methods** (or only `override`s of base operation methods) is dispatched by its base class's generated code.
+* A subclass that is not `partial` and **declares operation methods of its own** is dispatched entirely through **reflection**, because the base class's code doesn't know them and could call a base method the subclass hides (for example `Fetch(int)` next to the subclass's `new Fetch(int)`). Make it `partial` (CSLA0024) to get generated code.
+
+```csharp
+// Works, but reflection only: declares its own operation method and isn't partial (CSLA0024)
+public class Customer : AppBase<Customer>
+{
+    [Fetch]
+    private void Fetch(int id) { }
+}
+
+// Right
+public partial class Customer : AppBase<Customer>
+{
+    [Fetch]
+    private void Fetch(int id) { }
+}
+```
+
+The generated [data portal extension methods](DataPortalExtensions.md) cover only the operation methods a class declares, not inherited ones or overrides of them.
 
 ## Why `partial` matters
 

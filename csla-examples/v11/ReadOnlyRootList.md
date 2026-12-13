@@ -169,6 +169,8 @@ private async Task FetchChild(CustomerData data)
 
 **Performance Note**: This pattern is essential to avoid N+1 queries.
 
+**Not-null properties (CSLA 11)**: `ReadOnlyListBase` has no managed properties, so the list itself is never checked. Each item is: in a nullable-enabled project, an item's non-nullable generated properties are not-null properties, and the child data portal throws `InvalidOperationException` at the end of the item's `[FetchChild]` if one without a default value (a child object or list) is still null. `string` properties default to `string.Empty` and value types are never null, so `CustomerInfo` needs nothing extra. Create items through `IChildDataPortal<T>`, never with `new`, or they aren't checked.
+
 ## When to Use
 
 **Use Read-Only Root List when**:

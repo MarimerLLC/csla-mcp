@@ -221,6 +221,8 @@ This model binder:
 > ```
 >
 > Posting a list never removes items (remove them in the controller), lists with `AllowNew == false` ignore posted items past their existing ones, and new children are created with the declared type (polymorphic children bind only when they already exist). See `v11/AspNetCoreModelBinding.md`.
+>
+> **CSLA 11:** The binder binds only properties with a **public setter**, so a key such as `Id { get; private set; }` posted in a hidden field is not bound: take the key from the route and fetch the object as above (or, in a `Csla.Web.Mvc.Controller`, call `LoadProperty(person, PersonEdit.IdProperty, id)`). A value the setter rejects (write authorization denied, setter exception, unconvertible value, posted null for a not-null non-`string` property) is not stored and adds a ModelState error, so check `ModelState.IsValid` (or the `TryUpdateModelAsync` result) as well as the object's state before saving. The Razor Pages `PageModel<T>` reports broken rules under `Item.<Property>`. See `v11/AspNetCoreModelBinding.md`.
 
 ### HttpContextAccessor
 
