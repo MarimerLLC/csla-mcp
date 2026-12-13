@@ -119,6 +119,16 @@ public partial class OrderEdit : BusinessBase<OrderEdit>
 }
 ```
 
+**Always load the child list in every parent `[Create]` and `[Fetch]`** (and `[CreateChild]`/`[FetchChild]` when the parent is itself a child). In a nullable-enabled project, `public partial OrderItemList Items { get; private set; }` is generated as a not-null property with no default value:
+
+* the parent's getter returns `OrderItemList` without `!`, so UI code can use `order.Items.Add(...)` safely;
+* if an operation leaves it null, the data portal throws `InvalidOperationException` naming `Items` at the end of that operation (wrapped in `DataPortalException` for `IDataPortal<T>` callers), and analyzer CSLA0033 warns at build time;
+* `LoadProperty(ItemsProperty, null)` throws `ArgumentNullException`.
+
+For a new parent, create an empty list with the injected `IChildDataPortal<OrderItemList>`, as in `Create` above; don't leave it null "until the first item is added". Declare the property `OrderItemList?` only if the list is truly optional or lazy loaded.
+
+The list itself has no managed properties, so the not-null check doesn't apply to its items: each item is checked by the child data portal when it is created, fetched or saved.
+
 ## Child List vs Root List
 
 ### Editable Child List (BusinessListBase as child)
@@ -241,7 +251,7 @@ order = await order.SaveAsync();
 
 ### Child List Lifecycle
 
-1. **Create**: Parent creates empty child list via `IChildDataPortal<ListType>.CreateChildAsync()`
+1. **Create**: Parent creates empty child list via `IChildDataPortal<ListType>.CreateChildAsync()` (required when the list property is not-null)
 2. **Fetch**: Parent fetches populated child list via `IChildDataPortal<ListType>.FetchChildAsync(criteria)`
 3. **Save**: Parent calls `FieldManager.UpdateChildrenAsync()` which cascades to list and all items
 

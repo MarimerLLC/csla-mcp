@@ -310,6 +310,8 @@ Sets a property value (for calculation rules):
 context.AddOutValue(TotalProperty, calculatedTotal);
 ```
 
+> **CSLA 11:** `IRuleContext` adds overloads for not-null properties (`NotNullPropertyInfo<T>`, which `[CslaImplementProperties]` generates for non-nullable properties): `GetInputValue` returns `T`, `TryGetInputValue(property, out var value)` returns `true` only for a non-null value, and `AddOutValue(property, T value)` gives a nullable warning for a `string?` argument (pass a non-null value or cast the property to `IPropertyInfo`). A null output for a not-null non-`string` property gives the rule an Error result. Mark helper methods that call the `Add...()` methods with `[AddsToRuleContext]` (namespace `Csla.Rules`) so CSLA0017 doesn't report rules that call them (CSLA0031 checks the helper). See `v11/BusinessRules.md`.
+
 ## Practical Examples
 
 ### Example 1: Debug Logging Based on Context

@@ -271,3 +271,39 @@ Declare the class `partial` (and any containing types). The source generator in 
 ### Root Objects with Children
 
 If your root object contains child objects, see `EditableChild.md` for details on managing child object lifecycles. The root manages its children through `IChildDataPortal<T>` and `FieldManager.UpdateChildrenAsync()`.
+
+In a nullable-enabled project, a non-nullable child property such as `public partial AddressList Addresses { get; private set; }` is generated as a **not-null property with no default value**. Load it in **every** `[Create]` and `[Fetch]`, including a new, empty child list in `[Create]`:
+
+```csharp
+public partial AddressList Addresses { get; private set; }
+
+[Create]
+private async Task Create([Inject] ICustomerDal dal, [Inject] IChildDataPortal<AddressList> addressesPortal)
+{
+    var data = await dal.CreateAsync();
+    LoadProperty(CreatedDateProperty, data.CreatedDate);
+    LoadProperty(IsActiveProperty, data.IsActive);
+    LoadProperty(AddressesProperty, await addressesPortal.CreateChildAsync());   // required
+    await BusinessRules.CheckRulesAsync();
+}
+
+[Fetch]
+private async Task Fetch(int id, [Inject] ICustomerDal dal, [Inject] IChildDataPortal<AddressList> addressesPortal)
+{
+    var data = await dal.GetAsync(id) ?? throw new KeyNotFoundException($"Customer {id} not found");
+    LoadProperty(IdProperty, data.Id);
+    LoadProperty(NameProperty, data.Name);
+    LoadProperty(EmailProperty, data.Email);
+    LoadProperty(CreatedDateProperty, data.CreatedDate);
+    LoadProperty(IsActiveProperty, data.IsActive);
+    LoadProperty(AddressesProperty, await addressesPortal.FetchChildAsync(id));   // required
+    await BusinessRules.CheckRulesAsync();
+}
+```
+
+* At the end of Create, Fetch and Update, and at the start of Update, the data portal throws `InvalidOperationException` (wrapped in `DataPortalException` for `IDataPortal<T>` callers; read `BusinessException`) if a not-null property without a default value is null. Analyzer CSLA0033 warns about an operation that doesn't load it.
+* Writing null to a not-null child property throws `ArgumentNullException`.
+* If the child is optional, or only some fetch operations load it, declare it nullable (`public partial AddressList? Addresses { get; private set; }`).
+* A lazy-loaded child must be a hand-written `RegisterProperty` property (see `NullableProperties.md`).
+
+`string` and value-type properties, like those in `CustomerEdit` above, need nothing extra: a generated `string` defaults to `string.Empty` and stores a null write as `string.Empty`.

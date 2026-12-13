@@ -214,6 +214,83 @@ public partial class OrderItem : BusinessBase<OrderItem>
 
 Mark a rule-calculated property `[CalculatedProperty]` instead of calling `MarkClean()` / `MarkOld()` after `CheckRules()` to undo the dirty state the calculated value causes. See `CalculatedProperties.md`.
 
+### Rules with Not-Null Properties
+
+In a nullable-enabled project, `[CslaImplementProperties]` generates a `NotNullPropertyInfo<T>` field for each non-nullable property (`public partial string Name { get; set; }` gets `NotNullPropertyInfo<string> NameProperty`). Hand-written properties get one from `RegisterNotNullProperty`. Take `NotNullPropertyInfo<T>` in the rule and use the typed `IRuleContext` overloads, so the rule needs no casts or `!`:
+
+```csharp
+using Csla;
+using Csla.Core;
+using Csla.Rules;
+using Csla.Rules.CommonRules;
+
+public class TrimDisplayName : BusinessRule
+{
+    private readonly NotNullPropertyInfo<string> _nameProperty;
+    private readonly NotNullPropertyInfo<string> _displayNameProperty;
+
+    public TrimDisplayName(NotNullPropertyInfo<string> nameProperty, NotNullPropertyInfo<string> displayNameProperty)
+        : base(displayNameProperty) // primary = calculated property, so it is recalculated after deserialization
+    {
+        _nameProperty = nameProperty;
+        _displayNameProperty = displayNameProperty;
+        InputProperties.Add(nameProperty);
+        AffectedProperties.Add(displayNameProperty);
+    }
+
+    protected override void Execute(IRuleContext context)
+    {
+        string name = context.GetInputValue(_nameProperty);       // returns T, not T?
+        context.AddOutValue(_displayNameProperty, name.Trim());  // takes T
+    }
+}
+
+// Usage
+[CslaImplementProperties]
+public partial class Person : BusinessBase<Person>
+{
+    public partial string Name { get; set; }
+
+    [CalculatedProperty]
+    public partial string DisplayName { get; private set; }
+
+    protected override void AddBusinessRules()
+    {
+        base.AddBusinessRules();
+        BusinessRules.AddRule(new TrimDisplayName(NameProperty, DisplayNameProperty));
+        BusinessRules.AddRule(new Dependency(NameProperty, DisplayNameProperty));
+    }
+}
+```
+
+| `IRuleContext` member | Behavior |
+|---|---|
+| `T GetInputValue<T>(NotNullPropertyInfo<T>)` | Returns `T`. While the object isn't complete yet (a rule running inside `[Create]`/`[Fetch]` before the property is loaded), a property without a default value can still be null: use `TryGetInputValue` there. Throws `KeyNotFoundException` if the property isn't in `InputProperties`. |
+| `bool TryGetInputValue<T>(NotNullPropertyInfo<T>, out T value)` | `true` only when the property is an input of the rule **and** its value isn't null. Unlike the `ref` overloads, `true` always comes with a value. |
+| `void AddOutValue<T>(NotNullPropertyInfo<T>, T value)` | Takes a `T`, so a maybe-null argument (such as a `string?`) gives a nullable warning (an error with `WarningsAsErrors=nullable`). At runtime it behaves like the untyped `AddOutValue`. |
+
+Null output values for a not-null property:
+
+* `AddOutValue(property, null)` substitutes the property's default value. A `string` still null after that is stored as `string.Empty`; any other type without a default throws `ArgumentNullException`.
+* `AddOutValue(value)` (primary property) with null throws `ArgumentNullException` for a not-null non-`string` reference property.
+* A rule whose output value for a not-null non-`string` reference property is still null doesn't store it and gets an **Error** result.
+
+```csharp
+// Inside Execute; _codeProperty is a NotNullPropertyInfo<string> in AffectedProperties
+string? code = LookUpCode(context);
+
+// Wrong: nullable warning, code may be null
+context.AddOutValue(_codeProperty, code);
+
+// Right: pass a non-null value
+context.AddOutValue(_codeProperty, code ?? string.Empty);
+
+// Also right: use the untyped member on purpose (null becomes the property's default, or string.Empty)
+context.AddOutValue((IPropertyInfo)_codeProperty, code);
+```
+
+Custom `IRuleContext` implementations (for example hand-written test doubles) must implement the three `NotNullPropertyInfo<T>` overloads; `RuleContext` already has them. See `NullableProperties.md`.
+
 ### Async Business Rule
 
 For rules that need to call external services or databases:
@@ -649,6 +726,57 @@ protected override void AddBusinessRules()
     BusinessRules.AddRule(new Required(NameProperty) { Priority = 1 });
     BusinessRules.AddRule(new MaxLength(NameProperty, 100) { Priority = 2 });
 }
+```
+
+## Reusable Rule Helpers: `[AddsToRuleContext]`
+
+Analyzer CSLA0017 warns when a rule's `Execute`/`ExecuteAsync` never calls an `Add...()` method on its context. When the rule calls a helper that does (an extension method on `IRuleContext`, a static helper, a method in a rule base class), mark the helper with `[AddsToRuleContext]` (namespace `Csla.Rules`). Don't suppress CSLA0017 instead.
+
+```csharp
+using Csla.Core;
+using Csla.Rules;
+
+public static class RuleContextExtensions
+{
+    [AddsToRuleContext]
+    public static void FailIf(this IRuleContext context, bool condition, string message)
+    {
+        if (condition)
+            context.AddErrorResult(message);
+    }
+
+    // Calls another [AddsToRuleContext] method and passes its context: also fine
+    [AddsToRuleContext]
+    public static void FailIfEmpty(this IRuleContext context, string? value, string message)
+        => context.FailIf(string.IsNullOrWhiteSpace(value), message);
+}
+
+public class ProductCodeRequired : BusinessRule
+{
+    public ProductCodeRequired(IPropertyInfo primaryProperty)
+        : base(primaryProperty)
+    {
+        InputProperties.Add(primaryProperty);
+    }
+
+    protected override void Execute(IRuleContext context)
+    {
+        var code = (string?)context.InputPropertyValues[PrimaryProperty!];
+        context.FailIfEmpty(code, "Product code is required");   // no CSLA0017
+    }
+}
+```
+
+Analyzer CSLA0031 (warning) checks the helper:
+
+* It must have an `IRuleContext` parameter (the `this` parameter counts).
+* Its body must call an `Add...()` method (`AddErrorResult`, `AddWarningResult`, `AddInformationResult`, `AddSuccessResult`, `AddOutValue`, `AddDirtyProperty`) on that parameter, or pass the parameter to another `[AddsToRuleContext]` method. A copy in a local variable isn't recognized.
+* The attribute isn't inherited, but overrides and interface implementations of a marked method are checked as well, so they also need an `Add...()` call.
+
+```csharp
+// Wrong (CSLA0031): marked, but adds nothing to the context
+[AddsToRuleContext]
+public static void Check(this IRuleContext context, bool condition) { }
 ```
 
 ## Best Practices

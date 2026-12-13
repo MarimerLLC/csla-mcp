@@ -117,7 +117,9 @@ External Links:
 - `SequentialAsyncRules.md` - `IsSequential` async rules that run in priority order, and async rule completion order (idle last, `WaitForIdle`, `IHostRules.PropertyIdle`)
 - `CalculatedProperties.md` - `[CalculatedProperty]` for rule-calculated values that aren't serialized and don't mark the object dirty
 - `ViewModels.md` - `Csla.Mvvm.ViewModel<T>` and the Blazor/XAML view models: `SaveAsync`/`RefreshAsync` error handling, `ManageObjectLifetime`, Windows Forms usage
-- `AspNetCoreModelBinding.md` - `CslaModelBinder`: binding child objects and child lists, `TryUpdateModelAsync`, `[BindNever]`/`[Bind]`
+- `AspNetCoreModelBinding.md` - `CslaModelBinder`: binding child objects and child lists, `TryUpdateModelAsync`, `[BindNever]`/`[Bind]`, public-setter-only binding (keys from the route), ModelState errors for rejected values
+- `RabbitMqDataPortalConfiguration.md` - RabbitMQ channel in CSLA 11: durable queues, `RabbitMqQueueType`, RabbitMQ 4, `PRECONDITION_FAILED` on upgrade, URI ports and percent-encoded credentials
+- `SqlClientDataAccess.md` - `Csla.Data.SqlClient` on `Microsoft.Data.SqlClient` 8: Entra ID needs `Microsoft.Data.SqlClient.Extensions.Azure`, changed connection defaults, no `Azure.Identity`
 - `TrimmingAndNativeAot.md` - Writing CSLA code for trimmed and NativeAOT apps
 
 ## Document Relationships

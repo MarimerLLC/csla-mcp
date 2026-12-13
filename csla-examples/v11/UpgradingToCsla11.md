@@ -7,28 +7,32 @@ This document applies to CSLA 11. It is a practical checklist for upgrading code
 1. Retarget to .NET 10 or .NET 11 (or keep .NET Framework 4.6.2-4.8 / `netstandard2.0`). [Details](#target-frameworks)
 2. Update all `Csla*` package references to 11.x, and remove `Csla.Generator.AutoImplementProperties.CSharp` (build error `CSLABUILD001`). [Details](#retired-generator-package-cslabuild001)
 3. Add an operation attribute to every `DataPortal_XYZ` / `Child_XYZ` method that lacks one (CSLA0014 code fix, plus a manual search for `...Async` names). **This is the most important step.** [Details](#attribute-only-data-portal-operations)
-4. Declare business classes with operation methods `partial` (CSLA0024 code fix). [Details](#business-classes-should-be-partial-csla0024)
-5. Replace `new LazySingleton<T>()` with `new LazySingleton<T>(() => ...)`. [Details](#lazysingletont-parameterless-constructor-removed)
-6. Move `AllowNew = false` / `AllowRemove = false` after loading list items, and stop adding or removing items while they are `false`. [Details](#allownew-and-allowremove-are-enforced)
-7. Review code that reads `TransactionalAttribute` values, constructs `TransactionalDataPortal`, or changes `DataOptions` transaction defaults. [Details](#transaction-changes)
-8. If you use async per-type authorization rules, review `IsSavable` and save logic. [Details](#issavable-and-async-authorization-rules)
-9. Optional: adopt strongly typed data portal calls with `[DataPortalExtensions]`. [Details](#optional-strongly-typed-data-portal-calls)
-10. Only if the app is trimmed or compiled with NativeAOT: follow the trimming and NativeAOT guide. [Details](#only-if-you-use-trimming-or-nativeaot)
-11. If a Blazor app uses state management (`UseInMemoryApplicationContextManager = false`), check `SessionExpiration`: sessions idle for 1 hour are now purged automatically. [Details](#blazor-sessions-are-purged-automatically)
-12. Check rules that depend on `CheckRules()` order or rerun behavior: priority now applies across all properties, and reruns only follow output values. `UseLegacyCheckRules()` restores CSLA 10 behavior temporarily. [Details](#checkrules-runs-rules-as-a-batch)
-13. Add `IsSequential` to custom `IBusinessRuleBase` implementations that don't inherit `BusinessRuleBase`. Optionally set `IsSequential = true` on async rules that later rules depend on. [Details](#sequential-async-rules)
-14. Review handlers for `PropertyChanged`, `ValidationComplete` and `BusyChanged`, code after `await WaitForIdle()`, and custom `IHostRules` implementations (add `PropertyIdle`). [Details](#async-rule-completion-reports-idle-last)
-15. Replace `MarkClean()`/`MarkOld()` calls that undo dirtiness from rule-calculated values with `[CalculatedProperty]`; add `IsCalculated` to custom `IPropertyInfo` implementations; check `[DoNotSerialize]` properties that hold objects. [Details](#calculated-properties-and-donotserialize)
-16. Pass a factory to `LazyGetPropertyAsync` / `LazyReadPropertyAsync` instead of a `Task<P>` (CS0618), and drop the loaded/loading guard. [Details](#lazygetpropertyasync-and-lazyreadpropertyasync-take-a-factory)
-17. Fix new CSLA0007 warnings on getters like `=> GetProperty(P).ToUpper()`, and remove CSLA0007 suppressions on `GetProperty(P)!` getters. [Details](#csla0007-reports-more-property-getters)
-18. Optional: declare `MobileFormatter` custom serializers with attributes so CSLA0010 stops reporting their types. [Details](#custom-serializers-can-be-declared-with-attributes)
-19. Replace `IsDbNullAsync` with `IsDBNullAsync`, and recompile code that uses `SafeSqlDataReader`. [Details](#async-safedatareader)
-20. ASP.NET Core MVC / Razor Pages: check controller code that relies on the old `CslaModelBinder` behavior. [Details](#aspnet-core-cslamodelbinder-binds-whole-object-graphs)
-21. Move `OnGetState`/`OnSetState` overrides that take a `StateMode` to the `SerializationInfo`-only overloads. [Details](#statemode-is-obsolete)
-22. Remove `MobileReader<T>()` / `MobileWriter<T>()` configuration that names the removed `CslaXml*` readers and writers. [Details](#cslaxml-readers-and-writers-removed)
-23. View models: XAML `SaveAsync`/`RefreshAsync` no longer throw; Blazor `OnModelChanged()` overrides take `(T? oldValue, T? newValue)`; `ManageObjectLifetime` defaults to `true` on MAUI and Avalonia. [Details](#view-models)
-24. Stop using the CSLA `dotnet new` templates and the Visual Studio template installer; they are removed. [Details](#other-removals)
-25. Projects that reference `Csla.Analyzers.dll` directly by path: add `Csla.Analyzers.CodeFixes.dll`. [Details](#analyzer-changes)
+4. Declare business classes with operation methods `partial` (CSLA0024 code fix), including subclasses that declare operation methods of their own. [Details](#business-classes-should-be-partial-csla0024)
+5. Nullable-enabled projects with `[CslaImplementProperties]`: non-nullable child object (and other non-`string` reference) properties are now not-null properties. Load each one in every `[Create]`/`[Fetch]`/`[CreateChild]`/`[FetchChild]`, declare it `T?`, or set `CslaGenerateNotNullProperties` to `false`. Fix CSLA0032-CSLA0036. Custom `IPropertyInfoFactory` and `IRuleContext` implementations need new members. [Details](#not-null-managed-properties)
+6. Replace `new LazySingleton<T>()` with `new LazySingleton<T>(() => ...)`. [Details](#lazysingletont-parameterless-constructor-removed)
+7. Move `AllowNew = false` / `AllowRemove = false` after loading list items, and stop adding or removing items while they are `false`. [Details](#allownew-and-allowremove-are-enforced)
+8. Review code that reads `TransactionalAttribute` values, constructs `TransactionalDataPortal`, or changes `DataOptions` transaction defaults. [Details](#transaction-changes)
+9. If you use async per-type authorization rules, review `IsSavable` and save logic. [Details](#issavable-and-async-authorization-rules)
+10. Optional: adopt strongly typed data portal calls with `[DataPortalExtensions]`. [Details](#optional-strongly-typed-data-portal-calls)
+11. Only if the app is trimmed or compiled with NativeAOT: follow the trimming and NativeAOT guide. [Details](#only-if-you-use-trimming-or-nativeaot)
+12. If a Blazor app uses state management (`UseInMemoryApplicationContextManager = false`), check `SessionExpiration`: sessions idle for 1 hour are now purged automatically. [Details](#blazor-sessions-are-purged-automatically)
+13. Check rules that depend on `CheckRules()` order or rerun behavior: priority now applies across all properties, and reruns only follow output values. `UseLegacyCheckRules()` restores CSLA 10 behavior temporarily. [Details](#checkrules-runs-rules-as-a-batch)
+14. Add `IsSequential` to custom `IBusinessRuleBase` implementations that don't inherit `BusinessRuleBase`. Optionally set `IsSequential = true` on async rules that later rules depend on. [Details](#sequential-async-rules)
+15. Review handlers for `PropertyChanged`, `ValidationComplete` and `BusyChanged`, code after `await WaitForIdle()`, and custom `IHostRules` implementations (add `PropertyIdle`). [Details](#async-rule-completion-reports-idle-last)
+16. Replace `MarkClean()`/`MarkOld()` calls that undo dirtiness from rule-calculated values with `[CalculatedProperty]`; add `IsCalculated` to custom `IPropertyInfo` implementations; check `[DoNotSerialize]` properties that hold objects. [Details](#calculated-properties-and-donotserialize)
+17. Pass a factory to `LazyGetPropertyAsync` / `LazyReadPropertyAsync` instead of a `Task<P>` (CS0618), and drop the loaded/loading guard. [Details](#lazygetpropertyasync-and-lazyreadpropertyasync-take-a-factory)
+18. Fix new CSLA0007 warnings on getters like `=> GetProperty(P).ToUpper()`, and remove CSLA0007 suppressions on `GetProperty(P)!` getters. [Details](#csla0007-reports-more-property-getters)
+19. Optional: declare `MobileFormatter` custom serializers with attributes so CSLA0010 stops reporting their types. [Details](#custom-serializers-can-be-declared-with-attributes)
+20. Replace `IsDbNullAsync` with `IsDBNullAsync`, and recompile code that uses `SafeSqlDataReader`. [Details](#async-safedatareader)
+21. `Csla.Data.SqlClient` (SqlClient 8): add `Microsoft.Data.SqlClient.Extensions.Azure` 8.x for `Active Directory` (Entra ID) connection strings, reference `Azure.Identity` yourself if you use it, and review `MultiSubnetFailover` and connection timeouts. [Details](#microsoftdatasqlclient-8-and-entra-id-authentication)
+22. `Csla.Channels.RabbitMq`: queues are durable by default. On a RabbitMQ 3.x broker, delete the old transient queue or set `QueueType`/`ReplyQueueType` to `Transient`; check URI ports and percent-encode credentials. [Details](#rabbitmq-channel-declares-durable-queues)
+23. ASP.NET Core MVC / Razor Pages: check controller code that relies on the old `CslaModelBinder` behavior. Only public setters are bound: take keys with a `private` setter from the route, not a hidden field. Check `ModelState.IsValid` / the `TryUpdateModelAsync` result for rejected values. [Details](#aspnet-core-cslamodelbinder-binds-whole-object-graphs)
+24. Move `OnGetState`/`OnSetState` overrides that take a `StateMode` to the `SerializationInfo`-only overloads. [Details](#statemode-is-obsolete)
+25. Remove `MobileReader<T>()` / `MobileWriter<T>()` configuration that names the removed `CslaXml*` readers and writers. [Details](#cslaxml-readers-and-writers-removed)
+26. View models: XAML `SaveAsync`/`RefreshAsync` no longer throw; Blazor `OnModelChanged()` overrides take `(T? oldValue, T? newValue)`; `ManageObjectLifetime` defaults to `true` on MAUI and Avalonia. [Details](#view-models)
+27. Stop using the CSLA `dotnet new` templates and the Visual Studio template installer; they are removed. [Details](#other-removals)
+28. Projects that reference `Csla.Analyzers.dll` directly by path: add `Csla.Analyzers.CodeFixes.dll`. [Details](#analyzer-changes)
+29. Optional: migrate hand-written `PropertyInfo<T>` registrations to `RegisterNotNullProperty` with the CSLA0037 (Fix All) and CSLA0038 (one at a time) code fixes, and mark rule helper methods that call `IRuleContext.Add...()` with `[AddsToRuleContext]` instead of suppressing CSLA0017. [Details](#analyzer-changes)
 
 ## Target frameworks
 
@@ -267,7 +271,120 @@ public partial class OrderEdit : BusinessBase<OrderEdit>
 }
 ```
 
-Benefits: no reflection on the server, private operation methods are no longer flagged as unused by IDEs, and the trimmer keeps them. Also watch for **CSLADP002** / **CSLADP009**, which report operation methods that map to the same operation name. See [DataPortalOperationDispatch.md](DataPortalOperationDispatch.md).
+Benefits: no reflection on the server, private operation methods are no longer flagged as unused by IDEs, and the trimmer keeps them. Also watch for **CSLADP002** / **CSLADP009**, which report operation methods that map to the same operation name, including a method you declare that shares an operation with one inherited from a base class (reported at the declared method). See [DataPortalOperationDispatch.md](DataPortalOperationDispatch.md).
+
+Base classes and subclasses:
+
+* Operation methods can stay on a shared (`partial`) base class. The generated code of each concrete class also calls the operation methods it inherits (non-private ones, overrides called virtually, CSLA's own `Child_Create`/`Child_UpdateAsync`), so no reflection is needed for them.
+* A subclass that declares no operation methods (or only `override`s of base operation methods) is dispatched by its base class's generated code, `partial` or not.
+* **A subclass that declares operation methods of its own must be `partial` too** (CSLA0024 reports it). If it isn't, all of its data portal calls go through reflection, because the base class's generated code doesn't know its methods (for example a `new Fetch(int)` that hides the base `Fetch(int)`).
+
+## Not-null managed properties
+
+CSLA 11 adds not-null properties: a `NotNullPropertyInfo<T>` registered with `RegisterNotNullProperty`, whose typed `GetProperty`/`ReadProperty` return `T` (no `!`). Null writes are rejected, and the data portal checks the property when it completes an object. Hand-written `RegisterProperty` code keeps working unchanged. See [NullableProperties.md](NullableProperties.md) for how to declare properties.
+
+### Generated properties change
+
+In a project with nullable annotations enabled, `[CslaImplementProperties]` and `[CslaImplementPropertiesInterface<T>]` now register every non-nullable property with `RegisterNotNullProperty`:
+
+* `string`: gets the `string.Empty` default. No change needed.
+* Value types: never null. No change needed.
+* **Any other non-nullable reference type (typically a child object or child list): must be loaded in every `[Create]`, `[Fetch]`, `[CreateChild]` and `[FetchChild]` (and `[Execute]` for a command), or the data portal throws `InvalidOperationException`.** CSLA0033 (warning) points out operations that don't load it.
+* Properties declared `T?`, with `[AllowNull]`/`[MaybeNull]`, or of an unconstrained generic type keep `RegisterProperty`.
+
+Before (CSLA 10: `LineItems` was simply null after this `Create`):
+
+```csharp
+[CslaImplementProperties]
+public partial class Order : BusinessBase<Order>
+{
+  public partial int Id { get; private set; }
+  public partial LineItemList LineItems { get; private set; }
+
+  [Create]
+  private void Create()   // CSLA 11: CSLA0033, and the data portal throws at the end of Create
+  {
+    BusinessRules.CheckRules();
+  }
+}
+```
+
+After, pick one per property:
+
+```csharp
+// 1. Load it on every path (recommended for a child that always exists)
+[Create]
+private void Create([Inject] IChildDataPortal<LineItemList> itemsPortal)
+{
+  LoadProperty(LineItemsProperty, itemsPortal.CreateChild());
+  BusinessRules.CheckRules();
+}
+
+// 2. Or declare it nullable when it can legitimately be absent (keeps RegisterProperty)
+public partial LineItemList? LineItems { get; private set; }
+```
+
+```xml
+<!-- 3. Or restore the CSLA 10 output for every generated property in the project -->
+<PropertyGroup>
+  <CslaGenerateNotNullProperties>false</CslaGenerateNotNullProperties>
+</PropertyGroup>
+```
+
+New build errors on generated properties:
+
+* **CSLA0036**: a generated property (value types included) used with `LazyGetProperty`, `LazyGetPropertyAsync`, `LazyReadProperty`, `LazyReadPropertyAsync` or `LoadPropertyAsync`. Declare it `T?`.
+* **CSLA0032**: a generated non-`string` reference property with `[DoNotSerialize]` or `[CalculatedProperty]`. Declare it `T?` (at run time the type otherwise throws `InvalidOperationException` as soon as an instance's properties are used).
+
+### New runtime behavior to handle
+
+| Situation | Result |
+|---|---|
+| Null written to a not-null non-`string` property (`SetProperty`, `LoadProperty`, untyped and `*Convert` forms, `RuleContext.AddOutValue(value)`) | `ArgumentNullException` |
+| `AddOutValue(property, null)` | Substitutes the property's default value; throws only when there is none (`string` becomes `string.Empty`) |
+| A rule outputs null for a not-null non-`string` property | Value not stored; the rule gets an Error result |
+| A not-null property without a default is still null at the end of Create, Fetch, Execute or Update, or at the start of Update (root or child) | `InvalidOperationException` naming the type and properties; callers of `IDataPortal<T>` get a `DataPortalException`, read its `BusinessException` |
+| Delayed-load methods on a not-null property | `NotSupportedException` |
+| Null written to a not-null `string` | Stored as `string.Empty`, never throws |
+| Broken static property registration (for example registered twice) | Now fails in the data portal's Create/Fetch, even if the operation touches no property |
+
+What to check:
+
+* **Hand-written `string`.** `RegisterNotNullProperty<string>(nameof(Name))` has **no** default: it reads null until loaded and must be loaded like a child object. Register it with `RegisterNotNullProperty<string>(nameof(Name), null, string.Empty)`. Passing `""` as the second argument is the friendly name, not a default (CSLA0035).
+* **Several fetch shapes.** A type whose fetch operations don't all load a not-null property: load it anyway, declare it `T?`, or split the type.
+* **Read authorization rules.** A denied read returns the default value, null without one: give the property a default or declare it `T?` (CSLA0034).
+* **Commands.** A command's `[Create]` isn't checked, and inputs of a command sent with `ExecuteAsync(command)` aren't checked before `[Execute]`. Pass required inputs as criteria or declare them `T?`.
+* **Transactions.** In `Manual` mode (the default), a root object's failed check at the end of Update or Execute is reported after your own commit. With `TransactionScope` it rolls back.
+* **Object factories.** The root object an `ObjectFactory` returns is checked. Children and list items the factory builds by hand (without the child data portal) are only checked if the factory calls the protected `VerifyNotNullInvariant(obj)` on each one. `NotNullInvariant.GetUnsatisfiedProperties(obj)` and `NotNullInvariant.Verify(obj)` check any object.
+* **Model binding.** `CslaModelBinder` (ASP.NET Core and MVC 5) doesn't store a posted null in a not-null non-`string` property; it keeps its value (or stays unloaded). Validate such input with a business rule.
+* **Custom `IPropertyInfoFactory`.** Implement the three new members:
+
+  ```csharp
+  public NotNullPropertyInfo<T> CreateNotNull<T>(Type containingType, string name) where T : notnull
+    => CreateNotNull<T>(containingType, name, friendlyName: null);
+
+  public NotNullPropertyInfo<T> CreateNotNull<T>(Type containingType, string name, string? friendlyName) where T : notnull
+    => new NotNullPropertyInfo<T>(name, friendlyName, containingType);
+
+  public NotNullPropertyInfo<T> CreateNotNull<T>(Type containingType, string name, string? friendlyName, T defaultValue) where T : notnull
+    => new NotNullPropertyInfo<T>(name, friendlyName, containingType, defaultValue);
+  ```
+
+* **Custom `IRuleContext` (for example hand-written test doubles).** Add `T GetInputValue<T>(NotNullPropertyInfo<T>)`, `bool TryGetInputValue<T>(NotNullPropertyInfo<T>, [MaybeNullWhen(false)] out T value)` and `void AddOutValue<T>(NotNullPropertyInfo<T>, T value)`, each `where T : notnull`. `RuleContext` already has them.
+* **Rule code.** `AddOutValue` with a not-null property now binds to the typed overload, so passing a maybe-null value (such as a `string?`) gives a nullable warning (an error with `WarningsAsErrors=nullable`):
+
+  ```csharp
+  // Warning: name is string?
+  context.AddOutValue(NameProperty, name);
+
+  // Fix: pass a non-null value, or cast to IPropertyInfo to keep the untyped member
+  context.AddOutValue(NameProperty, name ?? string.Empty);
+  context.AddOutValue((IPropertyInfo)NameProperty, name);
+  ```
+
+  See [BusinessRules.md](BusinessRules.md#rules-with-not-null-properties).
+
+Analyzers that help: CSLA0032-CSLA0036 report not-null mistakes at build time. CSLA0037 (Info, Fix All) migrates value-type, `string` and defaulted `PropertyInfo<T>` registrations with no new load paths; CSLA0038 (Info, no Fix All) migrates child objects one at a time after you check their load paths. See [Analyzers.md](Analyzers.md#not-null-property-diagnostics-csla0032---csla0038).
 
 ## LazySingleton<T> parameterless constructor removed
 
@@ -446,7 +563,7 @@ var person = await portal.FetchAsync(42);
 var person = await portal.PortalFetchAsync(42);
 ```
 
-Once enabled, analyzer CSLA0025 (warning) flags untyped calls that a generated method can replace, with a code fix. See [DataPortalExtensions.md](DataPortalExtensions.md). If you used Stefan Ossendorf's `Csla.DataPortalExtensions` package, switch to the built-in generator.
+Once enabled, analyzer CSLA0025 (warning) flags untyped calls that a generated method can replace, with a code fix. It also flags calls in `.razor`/`.cshtml` files (change those by hand; no code fix there) and calls for business classes in a referenced assembly (rebuild that assembly with the current `Csla` package first). See [DataPortalExtensions.md](DataPortalExtensions.md). If you used Stefan Ossendorf's `Csla.DataPortalExtensions` package, switch to the built-in generator.
 
 ## Blazor sessions are purged automatically
 
@@ -626,6 +743,62 @@ while (await dr.ReadAsync())
 * `IsDbNullAsync` is obsolete: use `IsDBNullAsync`.
 * `SafeSqlDataReader` inherits `ReadAsync`, `NextResultAsync` and `GetFieldValueAsync<T>` from `SafeDataReader` (same signatures). Recompile code built against CSLA 10. They no longer throw `NotSupportedException` when the wrapped reader isn't a `SqlDataReader`.
 
+## `Microsoft.Data.SqlClient` 8 and Entra ID authentication
+
+`Csla.Data.SqlClient` references `Microsoft.Data.SqlClient` 8.0.0 (CSLA 10: 5.2.2), so the app gets SqlClient 8 or later.
+
+* **Entra ID (Azure AD) authentication moved to a separate package.** If any connection string uses an `Active Directory` authentication method (`Active Directory Default`, `Active Directory Managed Identity`, `Active Directory Interactive`, ...), add `Microsoft.Data.SqlClient.Extensions.Azure` **8.x** (it must match SqlClient 8). Without it the app builds, but opening the connection fails at run time. SQL Server and Windows integrated authentication don't need it.
+
+  ```text
+  dotnet add package Microsoft.Data.SqlClient.Extensions.Azure
+  ```
+
+  Make sure the resolved version is 8.x, matching the SqlClient major version.
+
+* **`Azure.Identity` is no longer referenced** by `Csla.Data.SqlClient`. If your code uses `Azure.Identity` types directly, add your own `PackageReference`.
+* **Changed defaults.** `MultiSubnetFailover` defaults to `true` for eligible TCP connections, and time spent waiting for a pooled connection now counts against the connection timeout. Set `MultiSubnetFailover=False` or raise `Connect Timeout` in the connection string if you relied on the old behavior.
+* SQL Server 2005 connectivity and `Type System Version=SQL Server 2005` are removed.
+
+## RabbitMQ channel declares durable queues
+
+`Csla.Channels.RabbitMq` now declares the data portal queue and the named reply queue (`?reply=name`) as durable classic queues by default, so it works with RabbitMQ 4 (which denies transient non-exclusive queues). The default server-named reply queue stays exclusive. Messages are still non-persistent.
+
+Choose the type with `RabbitMqPortalOptions.QueueType` (server) and `RabbitMqProxyOptions.ReplyQueueType` (client), using `Csla.Channels.RabbitMq.RabbitMqQueueType`:
+
+| `RabbitMqQueueType` | Declares | Brokers |
+|---|---|---|
+| `Durable` (default) | Durable classic queue | RabbitMQ 3.x and 4.x |
+| `Quorum` | Quorum queue (`x-queue-type: quorum`) | RabbitMQ 3.8 and later |
+| `Transient` | Non-durable classic queue (CSLA 10 behavior) | RabbitMQ 3.x, or 4.x with `deprecated_features.permit.transient_nonexcl_queues = true` |
+
+```csharp
+// Server
+services.AddCsla(o => o
+  .DataPortal(o => o
+    .AddServerSideDataPortal(o => o
+      .UseRabbitMqPortal(o =>
+      {
+        o.DataPortalUri = new Uri("rabbitmq://host/queue");
+        o.QueueType = RabbitMqQueueType.Durable;
+      }))));
+
+// Client with a named reply queue
+services.AddCsla(o => o
+  .DataPortal(o => o
+    .AddClientSideDataPortal(o => o
+      .UseRabbitMqProxy(o =>
+      {
+        o.DataPortalUrl = "rabbitmq://host/queue?reply=client1";
+        o.ReplyQueueType = RabbitMqQueueType.Durable;
+      }))));
+```
+
+What to check:
+
+* **Existing transient queue on a 3.x broker.** RabbitMQ won't redeclare a queue with different settings: the server fails to start with `PRECONDITION_FAILED - inequivalent arg 'durable'` (AMQP code 406). Delete the queue once (transient queues also disappear when the broker restarts), or set `QueueType` (and `ReplyQueueType` for a named reply queue) to `Transient`. Every server listening on the same queue must use the same type.
+* **URI port is honored.** `rabbitmq://host:5673/queue` now connects to port 5673 (CSLA 10 always used 5672). Remove ports that were wrong but ignored.
+* **Credentials in the URI are percent-decoded**, and the password is everything after the first `:`. Encode reserved characters (`@` as `%40`), and write a literal `%` as `%25`.
+
 ## ASP.NET Core `CslaModelBinder` binds whole object graphs
 
 In MVC and Razor Pages, `CslaModelBinder` (registered by `AddAspNetCore()`) now:
@@ -635,9 +808,37 @@ In MVC and Razor Pages, `CslaModelBinder` (registered by `AddAspNetCore()`) now:
 * honors `[BindNever]`, `[Bind]` and the `TryUpdateModelAsync` include list;
 * waits for async business rules in the graph;
 * no longer sets unposted child properties to `null`;
-* binds a request that isn't a form post to a new object instead of throwing.
+* binds a request that isn't a form post to a new object instead of throwing;
+* **binds only properties with a public setter.** Properties with a `private`, `protected` or `init` setter, get-only properties and registered properties with no public property are no longer bound (CSLA 10 used `LoadProperty` for them);
+* **doesn't store a value the setter rejects** (including a write authorization denial) or that can't be converted (`abc` for an `int`). It adds a ModelState error under the field name instead, so `ModelState.IsValid` and the `TryUpdateModelAsync` result are `false`. A conversion failure no longer throws;
+* doesn't store a posted null in a not-null property of a non-`string` type.
 
-Remove workarounds that copied posted values into a fetched object by hand. See [AspNetCoreModelBinding.md](AspNetCoreModelBinding.md).
+Remove workarounds that copied posted values into a fetched object by hand.
+
+**Keys with a private setter.** An `Id` with a `private` setter, posted back in a hidden field, now keeps its default value, so code that chooses insert vs. update from it, or saves with it, gets the wrong value. Take the key from the route, fetch (or create) the object, then bind the form into it:
+
+```csharp
+// Wrong (CSLA 11): Id has a private setter, so person.Id is 0 here
+[HttpPost]
+public async Task<IActionResult> Edit(PersonEdit person)
+{
+  person = await person.SaveAsync();
+  return RedirectToAction(nameof(Index));
+}
+
+// Right: key from the route, bind into the fetched object
+[HttpPost]
+public async Task<IActionResult> Edit(int id, [FromServices] IDataPortal<PersonEdit> portal)
+{
+  var person = await portal.FetchAsync(id);
+  if (!await TryUpdateModelAsync(person) || !ModelState.IsValid)
+    return View(person);
+  person = await person.SaveAsync();
+  return RedirectToAction(nameof(Index));
+}
+```
+
+This also stops a user from posting another object's key and saving over it. Check `ModelState.IsValid` (or the `TryUpdateModelAsync` result) before saving. See [AspNetCoreModelBinding.md](AspNetCoreModelBinding.md).
 
 ## `StateMode` is obsolete
 
@@ -716,7 +917,17 @@ CSLA 11 marks APIs that can't work safely after trimming with `[RequiresUnrefere
 * CSLA0014 is now a warning (was info).
 * CSLA0007 reports more getters and accepts `GetProperty(P)!` (see [above](#csla0007-reports-more-property-getters)).
 * CSLA0010 no longer reports types with a declared custom serializer, including `ClaimsPrincipal`.
-* New: CSLA0024 (partial), CSLA0025 (use generated extension method), CSLA0026/CSLA0027 (`[CalculatedProperty]`), CSLA0028/CSLA0029 (serializer declarations), CSLA0030 (properties can't be generated), CSLADP002-CSLADP011 (generator diagnostics).
+* New: CSLA0024 (partial), CSLA0025 (use generated extension method, also in `.razor`/`.cshtml` files and for classes in referenced assemblies; no code fix in Razor files), CSLA0026/CSLA0027 (`[CalculatedProperty]`), CSLA0028/CSLA0029 (serializer declarations), CSLA0030 (properties can't be generated), CSLA0031 (`[AddsToRuleContext]` usage), CSLA0032-CSLA0036 (not-null property mistakes; CSLA0032 and CSLA0036 are errors), CSLA0037/CSLA0038 (Info: migrate `PropertyInfo<T>` to `RegisterNotNullProperty`), CSLADP002-CSLADP011 (generator diagnostics; CSLADP002/CSLADP009 also cover a declared method that shares an operation with an inherited one).
+* CSLA0017 accepts calls to helper methods marked `[AddsToRuleContext]` (namespace `Csla.Rules`). Replace CSLA0017 suppressions on rules that call such helpers with the attribute on the helper:
+
+  ```csharp
+  [AddsToRuleContext]
+  public static void FailIf(this IRuleContext context, bool condition, string message)
+  {
+    if (condition)
+      context.AddErrorResult(message);
+  }
+  ```
 * New diagnostic suppressors CSLA1001-CSLA1004 hide `IDE0051`, `CA1822`, `IDE0060` and `IDE0058` false positives on data portal operations and CSLA configuration calls. Remove your own suppressions for those cases.
 * The code fixes moved to `Csla.Analyzers.CodeFixes.dll` (in the `Csla` package). Only projects that reference `Csla.Analyzers.dll` directly by path need to add it.
 

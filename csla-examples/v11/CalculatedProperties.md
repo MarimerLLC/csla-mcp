@@ -13,7 +13,8 @@ This document applies to CSLA 11. It describes `[CalculatedProperty]` (namespace
 * Don't call `MarkClean()` or `MarkOld()` after `CheckRules()` to undo the dirty state caused by calculated values. Use `[CalculatedProperty]`.
 * Use it for simple values only, not child objects or collections, and only in `BusinessBase<T>` types.
 * Works with hand-written properties (`[CalculatedProperty] public decimal Total => GetProperty(TotalProperty);`) and with `[CslaImplementProperties]` generated properties (`[CalculatedProperty] public partial decimal Total { get; private set; }`). Generated properties get a `TotalProperty` field to use in rules.
-* Diagnostics: **CSLA0026** (calculated property has a setter that isn't `private`, including `init`), **CSLA0027** (`[CalculatedProperty]` outside a `BusinessBase` type).
+* Not-null properties: a calculated property isn't serialized, so after a data portal round trip it is empty until the rules recalculate it. A value type, or a `string` with the `string.Empty` default (what the generator emits), is fine. A not-null property of any other reference type (or a hand-written `RegisterNotNullProperty<string>` without a default) must have a default value, or be declared `T?` with `RegisterProperty`; otherwise **CSLA0032** is a build error, and at run time every instance of the type throws `InvalidOperationException` once its properties are used.
+* Diagnostics: **CSLA0026** (calculated property has a setter that isn't `private`, including `init`), **CSLA0027** (`[CalculatedProperty]` outside a `BusinessBase` type), **CSLA0032** (not-null calculated property of a reference type without a default value).
 
 ## Basic example
 
@@ -26,21 +27,21 @@ using Csla.Rules.CommonRules;
 [Serializable]
 public partial class LineItemEdit : BusinessBase<LineItemEdit>
 {
-    public static readonly PropertyInfo<int> QuantityProperty = RegisterProperty<int>(nameof(Quantity));
+    public static readonly NotNullPropertyInfo<int> QuantityProperty = RegisterNotNullProperty<int>(nameof(Quantity));
     public int Quantity
     {
         get => GetProperty(QuantityProperty);
         set => SetProperty(QuantityProperty, value);
     }
 
-    public static readonly PropertyInfo<decimal> PriceProperty = RegisterProperty<decimal>(nameof(Price));
+    public static readonly NotNullPropertyInfo<decimal> PriceProperty = RegisterNotNullProperty<decimal>(nameof(Price));
     public decimal Price
     {
         get => GetProperty(PriceProperty);
         set => SetProperty(PriceProperty, value);
     }
 
-    public static readonly PropertyInfo<decimal> LineTotalProperty = RegisterProperty<decimal>(nameof(LineTotal));
+    public static readonly NotNullPropertyInfo<decimal> LineTotalProperty = RegisterNotNullProperty<decimal>(nameof(LineTotal));
     [CalculatedProperty]
     public decimal LineTotal => GetProperty(LineTotalProperty);
 
@@ -123,14 +124,16 @@ A parent's calculated property can use its children's calculated values. After d
 [Serializable]
 public partial class OrderEdit : BusinessBase<OrderEdit>
 {
-    public static readonly PropertyInfo<LineItemList> LineItemsProperty = RegisterProperty<LineItemList>(nameof(LineItems));
+    // Not-null child list: [Create] and [Fetch] must load it
+    public static readonly NotNullPropertyInfo<LineItemList> LineItemsProperty =
+        RegisterNotNullProperty<LineItemList>(nameof(LineItems));
     public LineItemList LineItems
     {
-        get => GetProperty(LineItemsProperty)!;
+        get => GetProperty(LineItemsProperty);
         private set => LoadProperty(LineItemsProperty, value);
     }
 
-    public static readonly PropertyInfo<decimal> OrderTotalProperty = RegisterProperty<decimal>(nameof(OrderTotal));
+    public static readonly NotNullPropertyInfo<decimal> OrderTotalProperty = RegisterNotNullProperty<decimal>(nameof(OrderTotal));
     [CalculatedProperty]
     public decimal OrderTotal => GetProperty(OrderTotalProperty);
 
@@ -210,6 +213,23 @@ public partial class OrderInfo : ReadOnlyBase<OrderInfo>
 public decimal Total => Subtotal + Tax;
 ```
 
+```csharp
+// Wrong: CSLA0032. In a nullable-enabled project this is a not-null property with no
+// default value, and it isn't serialized, so it is null after every data portal call.
+[CalculatedProperty]
+public partial StatusInfo Status { get; private set; }
+
+// Right: declare it nullable (registered with RegisterProperty)
+[CalculatedProperty]
+public partial StatusInfo? Status { get; private set; }
+
+// Right (hand-written): give the not-null registration a default value
+public static readonly NotNullPropertyInfo<StatusInfo> StatusProperty =
+    RegisterNotNullProperty<StatusInfo>(nameof(Status), null, StatusInfo.Unknown);
+[CalculatedProperty]
+public StatusInfo Status => GetProperty(StatusProperty);
+```
+
 ## `[CalculatedProperty]` vs. a plain computed property
 
 | | `[CalculatedProperty]` managed property | Plain computed C# property |
@@ -234,4 +254,5 @@ Use a plain computed property for display-only formatting. Use `[CalculatedPrope
 * `BusinessRules.md` - writing rules and `AddOutValue`
 * `CheckRulesExecution.md` - how `CheckRules()` runs and reruns rules
 * `Properties.md` - property declaration patterns
-* `Analyzers.md` - CSLA0026, CSLA0027
+* `NullableProperties.md` - not-null properties and when to declare `T?`
+* `Analyzers.md` - CSLA0026, CSLA0027, CSLA0032

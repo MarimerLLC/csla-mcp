@@ -81,6 +81,8 @@ public partial class OrderInfo : ReadOnlyBase<OrderInfo>
 }
 ```
 
+In a nullable-enabled project, `Items` is generated as a not-null property with no default value. **Load it in every parent `[Fetch]`/`[FetchChild]`**, even when there are no rows: fetch an empty list rather than leaving the property null. Otherwise the data portal throws `InvalidOperationException` naming `Items` at the end of the fetch (wrapped in `DataPortalException` for `IDataPortal<T>` callers), and analyzer CSLA0033 warns at build time. Declare it `OrderItemInfoList?` only if it is truly optional. The list itself has no managed properties; each item is checked at the end of its own `[FetchChild]`.
+
 ## Child List vs Root List
 
 ### Read-Only Child List (ReadOnlyListBase as child)

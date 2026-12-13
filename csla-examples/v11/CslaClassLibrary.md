@@ -88,6 +88,18 @@ CSLA 11 no longer targets .NET 8 or .NET 9. Projects that used `net8.0` or `net9
 
 CSLA 11 supports nullable reference types in its API. Enable with `<Nullable>enable</Nullable>`.
 
+With nullable enabled, the `[CslaImplementProperties]` and `[CslaImplementPropertiesInterface<T>]` generators register every non-nullable property as a **not-null property** (`RegisterNotNullProperty`): a `string` gets the default `string.Empty`, and any other non-nullable reference type, typically a child object, must be loaded in every `[Create]`, `[Fetch]`, `[CreateChild]` and `[FetchChild]` (and `[Execute]` for a command), or the data portal throws `InvalidOperationException`. Declare a property `T?` when it can be null. See `NullableProperties.md` and `Properties.md`.
+
+To keep the CSLA 10 generator output (`RegisterProperty` and `GetProperty(...)!` for every generated property), for example while upgrading a large library, set this build property:
+
+```xml
+<PropertyGroup>
+  <CslaGenerateNotNullProperties>false</CslaGenerateNotNullProperties>
+</PropertyGroup>
+```
+
+The default is `true`. The setting only affects generated properties; hand-written `RegisterNotNullProperty` calls are unaffected. Put it in `Directory.Build.props` to apply it to every project in the solution.
+
 ### C# Language Version
 
 CSLA code generation relies on partial properties, which require C# 13 or later. The .NET 10 SDK defaults to C# 14 for `net10.0` projects. If you target .NET Framework or `netstandard2.0`, set `<LangVersion>14</LangVersion>` (or `latest`) explicitly.
