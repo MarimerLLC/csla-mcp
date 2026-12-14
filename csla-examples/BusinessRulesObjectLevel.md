@@ -247,7 +247,7 @@ public static void AddObjectAuthorizationRules(IAddObjectAuthorizationRulesConte
 
     // Anyone can fetch orders (no rule = allowed)
 
-    // Edit authorization is handled per-instance in AddBusinessRules
+    // State-based edit authorization is also a per-type rule registered here (see below)
 }
 ```
 
@@ -276,12 +276,21 @@ public class CanEditOrder : AuthorizationRule
 
     protected override void Execute(IAuthorizationContext context)
     {
+        var principal = context.ApplicationContext.Principal;
+
+        // Type-only checks (HasPermission(..., typeof(Order)), vm.CanEditObject)
+        // have no object: Target is null, so only Admin passes
+        if (context.Target is null)
+        {
+            context.HasPermission = principal.IsInRole("Admin");
+            return;
+        }
+
         // Get object state
         int ownerId = (int)ReadProperty(context.Target, _ownerIdProperty);
         string status = (string)ReadProperty(context.Target, _statusProperty);
 
         // Get current user
-        var principal = context.ApplicationContext.Principal;
         var userIdClaim = principal.Claims.FirstOrDefault(c => c.Type == "UserId");
 
         if (userIdClaim == null)
@@ -319,14 +328,18 @@ public class CanEditOrder : AuthorizationRule
 **Usage:**
 
 ```csharp
-protected override void AddBusinessRules()
+// Per-type rule, even though it reads object state: register it in
+// [ObjectAuthorizationRules], not AddBusinessRules (which runs only after
+// the first Order instance exists, leaving earlier checks with no rule)
+[ObjectAuthorizationRules]
+public static void AddObjectAuthorizationRules(IAddObjectAuthorizationRulesContext context)
 {
-    base.AddBusinessRules();
-
-    // Object-level authorization based on state
-    BusinessRules.AddRule(new CanEditOrder(OwnerIdProperty, StatusProperty));
+    Csla.Rules.BusinessRules.AddRule(typeof(Order),
+        new CanEditOrder(OwnerIdProperty, StatusProperty));
 }
 ```
+
+The object state is available only when the check has an object: `IsSavable` on an existing `Order`, or `BusinessRules.HasPermission(applicationContext, AuthorizationActions.EditObject, order)`. Type-only checks (`HasPermission(..., typeof(Order))`, the view model `CanEditObject`) have `context.Target == null`, so the rule handles that case first.
 
 ## Triggering Object-Level Rules
 
@@ -543,8 +556,8 @@ public class ValidStatusTransition : BusinessRule
 - Object-level errors appear in `BrokenRulesCollection` with an empty or null `Property` value
 - Use `Dependency(property, null)` to trigger object-level rules when specific properties change
 - Object-level authorization rules control Create, Get, Edit, and Delete operations
-- Static authorization (via `[ObjectAuthorizationRules]`) is checked before object instantiation
-- Instance authorization (via `AddBusinessRules`) is checked after object is loaded
+- Register every `CreateObject`/`GetObject`/`EditObject`/`DeleteObject` rule in `[ObjectAuthorizationRules]` (or a static `AddObjectAuthorizationRules` method); CSLA loads these before any instance exists
+- Object-level authorization rules added in `AddBusinessRules` don't exist until the first instance of the type is created, so earlier checks find no rule and allow the action
 
 ## See Also
 
