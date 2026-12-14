@@ -52,10 +52,10 @@ public enum AuthorizationActions
 {
     WriteProperty,   // Can the user set a property value?
     ReadProperty,    // Can the user read a property value?
-    ExecuteMethod,   // Can the user execute a method?
+    ExecuteMethod,   // Can the user execute a method on a business object? (not used for commands)
     CreateObject,    // Can the user create a new object?
     GetObject,       // Can the user fetch an existing object?
-    EditObject,      // Can the user update/save an object?
+    EditObject,      // Can the user update/save an object, or run a command (see Command.md)?
     DeleteObject     // Can the user delete an object?
 }
 ```

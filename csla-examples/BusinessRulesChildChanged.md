@@ -163,7 +163,6 @@ using Csla;
 
 namespace MyApp.Business
 {
-    [CslaImplementProperties]
     public partial class LineItemList : BusinessListBase<LineItemList, LineItemEdit>
     {
         [CreateChild]

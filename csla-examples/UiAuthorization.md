@@ -11,7 +11,7 @@ Authorization rules live in the business object (see `BusinessRulesAuthorization
    | Question | API | Actions |
    | --- | --- | --- |
    | Can the user read/write this property, or run this method, on **this object**? | `Csla.Security.IAuthorizeReadWrite` on the instance | `ReadProperty`, `WriteProperty`, `ExecuteMethod` |
-   | Can the user create/fetch/edit/delete objects of **this type**? | `Csla.Rules.BusinessRules.HasPermission` / `HasPermissionAsync` | `CreateObject`, `GetObject`, `EditObject`, `DeleteObject` |
+   | Can the user create/fetch/edit/delete objects of **this type**, or run **this command** (`EditObject`)? | `Csla.Rules.BusinessRules.HasPermission` / `HasPermissionAsync` | `CreateObject`, `GetObject`, `EditObject`, `DeleteObject` |
 
 4. **Prefer your UI technology's helper** (table below). The helpers call the same APIs and re-evaluate when the object changes.
 5. **Re-check after the user or the object changes:** after login/logout, after `SaveAsync` returns a new instance, and after a property that a `CacheResult = false` rule depends on changes. The helpers do this when they're notified; code you write yourself must do it.

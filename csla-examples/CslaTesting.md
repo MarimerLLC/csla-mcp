@@ -175,7 +175,7 @@ public class CustomerEditTests
 }
 ```
 
-To share setup across a test class, create the host in a `[TestInitialize]` method and dispose it in `[TestCleanup]`:
+To share setup across a test class, create the host in a `[TestInitialize]` method and dispose it in `[TestCleanup]`. Keep `[TestInitialize]` synchronous (see "Never create the host inside an async method that returns it"):
 
 ```csharp
 [TestClass]
@@ -205,7 +205,7 @@ public class OrderTests
 
 ### xUnit Example
 
-xUnit creates a new test class instance for every test, so create the host in the constructor and dispose it in `Dispose`:
+xUnit creates a new test class instance for every test, so create the host in the constructor (not in `IAsyncLifetime.InitializeAsync`) and dispose it in `Dispose`:
 
 ```csharp
 using Csla.Testing;
@@ -279,6 +279,25 @@ The `CslaTestingOptions` callback has the same principal methods as the host: `A
 - The default principal is an **authenticated** user named `TestUser` with **no roles**. A test that depends on a role has to ask for it with `AsUser("name", "Role")`.
 - The principal is registered as a service, and `CslaTestContextManager` reads it the first time the current user is requested.
 - `CslaTestContextManager` derives from `ApplicationContextManagerAsyncLocal`, so its state is per async flow, not static. Tests that use the host can run in parallel.
+
+### Never create the host inside an async method that returns it
+
+**Create the `CslaTestHost` in the method that uses it (the test method, even an `async` one), in a constructor, or in a synchronous helper or setup method.** A host created inside an `async` method and returned to the caller runs as an **empty, unauthenticated principal**: the `AsUser`/`AsPrincipal` user and roles are lost (MarimerLLC/csla#5196, CSLA 10.2 and later). Authorization rules that check roles then refuse, and data portal calls throw `Csla.Security.SecurityException` ("User not authorized to ... object type ..."), with nothing pointing at the host.
+
+```csharp
+// WRONG: the host is created inside an async helper, so the test principal is lost
+private static async Task<CslaTestHost> HostForAsync(Guid userId)
+{
+    var user = await dal.GetAsync(userId);
+    return CslaTestHost.Create(t => t.AsPrincipal(PrincipalFor(user)));
+}
+
+// RIGHT: do the async work in the helper, create the host in the test method
+var principal = await PrincipalForAsync(userId);
+await using var host = CslaTestHost.Create(t => t.AsPrincipal(principal));
+```
+
+The same applies to an `async` `[TestInitialize]` and to xUnit `IAsyncLifetime.InitializeAsync`: keep host creation in a synchronous `[TestInitialize]` or the test class constructor, as in the examples above.
 
 ## Rule Testers
 
@@ -555,12 +574,13 @@ Clear the cache when rule registration varies from test to test, for example wit
 ## Best Practices
 
 1. **Use one host per test.** Create a `CslaTestHost` per test, or per test class instance in xUnit, and always dispose it.
-2. **Fake the DAL with `ConfigureServices`.** Register fakes for the services your `[Inject]` parameters need. Your registrations override CSLA's.
-3. **Say which user and roles you need.** The default `TestUser` has no roles. Call `AsUser(name, roles)` when the behavior depends on a role.
-4. **Test rules in isolation with `BusinessRuleTester`,** and test the whole object (rule wiring, `IsValid`, `IsSavable`) through the data portal from a `CslaTestHost`.
-5. **Prefer `ExecuteAsync`.** It works for both sync and async rules.
-6. **Dispose rule test results** with `using`.
-7. **Use `RuleCache` only when registration varies** between tests, and not while tests run in parallel.
+2. **Create the host synchronously or in the test method itself.** Not in an `async` helper, `async` `[TestInitialize]` or `IAsyncLifetime.InitializeAsync`: the test principal is lost (MarimerLLC/csla#5196).
+3. **Fake the DAL with `ConfigureServices`.** Register fakes for the services your `[Inject]` parameters need. Your registrations override CSLA's.
+4. **Say which user and roles you need.** The default `TestUser` has no roles. Call `AsUser(name, roles)` when the behavior depends on a role.
+5. **Test rules in isolation with `BusinessRuleTester`,** and test the whole object (rule wiring, `IsValid`, `IsSavable`) through the data portal from a `CslaTestHost`.
+6. **Prefer `ExecuteAsync`.** It works for both sync and async rules.
+7. **Dispose rule test results** with `using`.
+8. **Use `RuleCache` only when registration varies** between tests, and not while tests run in parallel.
 
 ## Related Documentation
 

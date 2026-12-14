@@ -10,6 +10,7 @@ The Read-Only Child List stereotype represents a collection of read-only child o
 * Only supports FetchChild operation
 * Cannot be modified after fetching
 * Cannot exist independently - always part of a parent
+* No `[CslaImplementProperties]` on the list class: a list has no properties to generate, so the attribute does nothing (CSLA 11 reports it as warning `CSLA0030`). Keep it on the item classes
 
 **Important**: This is an immutable collection that is part of a parent object. It cannot be modified after being fetched.
 
@@ -26,7 +27,6 @@ using Csla;
 
 namespace MyApp.Business
 {
-    [CslaImplementProperties]
     public partial class OrderItemInfoList : ReadOnlyListBase<OrderItemInfoList, OrderItemInfo>
     {
         [FetchChild]

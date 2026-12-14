@@ -12,6 +12,7 @@ The Editable Child List stereotype represents a collection of editable child obj
 * Cannot exist independently - always part of a parent
 * Enforces `AllowNew` and `AllowRemove` (CSLA 11): adding or removing items when the matching property is `false` throws `NotSupportedException`
 * Declared `partial` so the CSLA 11 source generator can call its operation methods directly (analyzer `CSLA0024`)
+* No `[CslaImplementProperties]` on the list class: a list has no properties to generate, and CSLA 11 reports it as warning `CSLA0030`. A list takes only `partial` (and `[DataPortalExtensions]` if you use the generated data portal methods); keep `[CslaImplementProperties]` on the item classes
 
 **Important**: The list is created and fetched by the parent, and saved when the parent saves (via `FieldManager.UpdateChildrenAsync()`).
 
@@ -28,7 +29,6 @@ using Csla;
 
 namespace MyApp.Business
 {
-    [CslaImplementProperties]
     public partial class OrderItemList : BusinessListBase<OrderItemList, OrderItemEdit>
     {
         [CreateChild]

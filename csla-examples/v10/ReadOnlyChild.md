@@ -134,7 +134,6 @@ LoadProperty(ChildProperty, child);
 **Important**: When a parent is a list, fetch all child data in one database query, then pass individual rows to each child's `FetchChild` operation.
 
 ```csharp
-[CslaImplementProperties]
 public partial class OrderItemInfoList : ReadOnlyListBase<OrderItemInfoList, OrderItemInfo>
 {
     [Fetch]
