@@ -823,6 +823,8 @@ Use `GetPropertyInfo()` to access property metastate and check property-level pe
 }
 ```
 
+`CanRead`/`CanWrite` call the object's `IAuthorizeReadWrite.CanReadProperty`/`CanWriteProperty`, so keep property authorization rules synchronous. `CanEditObject` is the per-type `EditObject` rule, not a per-field check. See `UiAuthorization.md`.
+
 ## Error Handling
 
 ### Displaying ViewModel Errors

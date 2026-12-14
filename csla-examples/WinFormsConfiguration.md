@@ -266,6 +266,77 @@ Windows Forms data binding is a powerful feature that works well with CSLA busin
 
 CSLA business objects implement `INotifyPropertyChanged`, so any changes made in the UI will be immediately reflected in the object, and any changes made in the object (e.g., by business rules) will be reflected in the UI.
 
+## Authorization: ReadWriteAuthorization
+
+`Csla.Windows.ReadWriteAuthorization` is an extender component that applies the business object's property authorization rules (`ReadProperty`, `WriteProperty`) to data-bound controls. Use it instead of setting `Enabled`/`ReadOnly` by hand.
+
+1. Add a `ReadWriteAuthorization` component to the form or user control (Toolbox, or in code as below).
+2. Set its `ApplyAuthorization` extender property to `true` on each bound control (Properties window: "ApplyAuthorization on readWriteAuthorization1").
+3. Call `ResetControlAuthorization()` **every time** the bound object or the user changes: after setting `DataSource`, after a save (the saved object is a new instance), and after login/logout. It doesn't run on its own.
+
+```csharp
+using Csla;
+using Csla.Windows;
+using System;
+using System.Windows.Forms;
+
+public partial class PersonEditPage : UserControl
+{
+    private readonly IDataPortal<PersonEdit> _portal;
+    private PersonEdit _person;
+
+    public PersonEditPage(IDataPortal<PersonEdit> portal)
+    {
+        _portal = portal;
+        InitializeComponent();
+        // Designer-generated code does the equivalent of:
+        //   readWriteAuthorization1 = new ReadWriteAuthorization(components);
+        //   readWriteAuthorization1.SetApplyAuthorization(nameTextBox, true);
+        //   readWriteAuthorization1.SetApplyAuthorization(salaryTextBox, true);
+    }
+
+    public async void LoadData(int id)
+    {
+        _person = await _portal.FetchAsync(id);
+        personEditBindingSource.DataSource = _person;
+        readWriteAuthorization1.ResetControlAuthorization();
+    }
+
+    private async void saveButton_Click(object sender, EventArgs e)
+    {
+        personEditBindingSource.EndEdit();
+        _person = await _person.SaveAsync();
+        personEditBindingSource.DataSource = _person;
+        readWriteAuthorization1.ResetControlAuthorization();
+    }
+}
+```
+
+What it does to each control with `ApplyAuthorization = true`:
+
+| Rule result | Effect |
+| --- | --- |
+| Read denied | `Enabled = false` and the bound property of the control shows an empty value (`null`, or the default for a value type) |
+| Write denied, control has a `ReadOnly` property (`TextBox`) | `ReadOnly = true` |
+| Write denied, no `ReadOnly` property | `Enabled = false` |
+| `Label` | Write rules are ignored; read rules apply |
+
+**Requirements and mistakes:**
+
+- The control's `DataBindings` must use a `BindingSource` whose `Current` is the business object. A control bound directly to the object (`textBox.DataBindings.Add("Text", person, "Name")`) is skipped.
+- The binding's data member must be the property name, because it is passed to `IAuthorizeReadWrite.CanReadProperty(string)`/`CanWriteProperty(string)`.
+- `ReadWriteAuthorization` handles **property** rules only. For per-type rules (Save, Delete, New buttons), use `BusinessRules.HasPermission`:
+
+```csharp
+// applicationContext: inject Csla.ApplicationContext (not System.Windows.Forms.ApplicationContext)
+saveButton.Enabled = Csla.Rules.BusinessRules.HasPermission(
+    applicationContext, Csla.Rules.AuthorizationActions.EditObject, typeof(PersonEdit));
+deleteButton.Enabled = Csla.Rules.BusinessRules.HasPermission(
+    applicationContext, Csla.Rules.AuthorizationActions.DeleteObject, typeof(PersonEdit));
+```
+
+In CSLA 11 you can bind these buttons to `Csla.Mvvm.ViewModel<T>` instead (`CanSave`, `CanDelete`, `CanEditObject`, `CanDeleteObject`). For method rules, use `CanExecuteMethod`. See `UiAuthorization.md`.
+
 ## Multi-Tier Configuration
 
 If your Windows Forms application calls a separate data portal server, you need to configure a client-side data portal proxy.
@@ -287,4 +358,5 @@ builder.Services.AddCsla(options => options
 4.  **Use async methods** - Prefer `FetchAsync`, `SaveAsync`, etc. for a responsive user interface.
 5.  **Handle validation** - Check `IsSavable` before calling `SaveAsync()`. In CSLA 11, `IsSavable` can be `false` while an async per-type authorization rule is running (the object is busy); `await obj.WaitForIdle()` first if your rules are async.
 6.  **Register DAL services** - Use dependency injection for data access layer components if using the local data portal.
+7.  **Use `ReadWriteAuthorization`** - Let it apply property authorization to bound controls, and call `ResetControlAuthorization()` after every rebind or user change.
 

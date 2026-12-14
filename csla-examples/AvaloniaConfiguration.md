@@ -282,6 +282,8 @@ Bind other controls to it by name with Avalonia's `#elementName` syntax:
 
 `PropertyInfo` listens for `PropertyChanged` and rule changes on the business object, so the bound values update as the user edits.
 
+Bind field visibility and editability to `CanRead`/`CanWrite`, and buttons to the view model's `CanSave`, `CanCreateObject`, `CanEditObject`, `CanDeleteObject`, instead of repeating role checks in the view model. See `UiAuthorization.md`.
+
 ## Read-Only Lists
 
 ```csharp

@@ -223,6 +223,43 @@ public partial class PersonEditPage : ContentPage, IQueryAttributable
 </ContentPage>
 ```
 
+## Authorization and Rule State: PropertyInfo
+
+`Csla.Xaml.PropertyInfo` (namespace `Csla.Xaml`, assembly `Csla.Xaml` in the `Csla.Maui` package) exposes one property's authorization and rule state so other controls can bind to it. On MAUI it's a `ContentView` with no visible content.
+
+- Set **`Path`** to the property name (or a dotted path such as `Model.Name`). Don't bind a `Property` attribute as in WPF; MAUI's `PropertyInfo` has no `Property`.
+- It reads the source object from its own **`BindingContext`**, and follows changes to it (including `Model` being replaced on the view model).
+- Bind other controls to it with `x:Reference`.
+
+```xml
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:csla="clr-namespace:Csla.Xaml;assembly=Csla.Xaml"
+             xmlns:vms="clr-namespace:MauiExample.ViewModels"
+             xmlns:models="clr-namespace:BusinessLibrary;assembly=BusinessLibrary"
+             x:Class="MauiExample.Pages.PersonEditPage">
+  <!-- page BindingContext is PersonEditViewModel; switch to the business object -->
+  <VerticalStackLayout BindingContext="{Binding Model, x:DataType=vms:PersonEditViewModel}">
+    <csla:PropertyInfo x:Name="SalaryInfo" Path="Salary" />
+
+    <!-- hide the field when the user can't read it -->
+    <VerticalStackLayout IsVisible="{Binding CanRead, Source={x:Reference SalaryInfo}, x:DataType=csla:PropertyInfo}">
+      <Label Text="Salary" />
+      <Entry Text="{Binding Salary, x:DataType=models:PersonEdit}"
+             IsEnabled="{Binding CanWrite, Source={x:Reference SalaryInfo}, x:DataType=csla:PropertyInfo}" />
+      <Label TextColor="Red"
+             Text="{Binding ErrorText, Source={x:Reference SalaryInfo}, x:DataType=csla:PropertyInfo}" />
+    </VerticalStackLayout>
+  </VerticalStackLayout>
+</ContentPage>
+```
+
+`PropertyInfo` members: `CanRead`, `CanWrite` (property authorization), `IsValid`, `ErrorText`, `WarningText`, `InformationText`, `RuleSeverity`, `BrokenRules`, `IsBusy`, `Value`, `FriendlyName`.
+
+For per-type authorization (New, Save, Delete buttons) bind to the view model: `CanCreateObject`, `CanGetObject`, `CanEditObject`, `CanDeleteObject`, plus `CanSave`, `CanDelete`, `CanAddNew`, `CanRemove`, which combine object state with authorization. In CSLA 11 these use `HasPermissionAsync`, so async per-type rules work (the properties start `false` and raise `PropertyChanged` when the rule completes).
+
+`PropertyInfo` walks `Path` by reflection and is marked `[RequiresUnreferencedCode]`. In a trimmed app the page's generated `InitializeComponent` reports IL2026; see `v11/TrimmingAndNativeAot.md`. See `UiAuthorization.md` for the authorization APIs these helpers use.
+
 ## Dependency Injection
 
 Register ViewModels and pages with the DI container for proper injection:
@@ -635,6 +672,7 @@ MySolution/
 6. **Test on all platforms** - Verify your app works correctly on all target platforms
 7. **Configure timeouts** - For remote data portal, consider setting appropriate timeouts for network operations
 8. **Use HTTPS** - Always use HTTPS for remote data portal URLs in production
+9. **Bind to authorization, don't re-implement it** - Use `csla:PropertyInfo` `CanRead`/`CanWrite` for fields and the view model `Can*` properties for buttons
 
 ## Troubleshooting
 

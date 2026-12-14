@@ -21,11 +21,11 @@ Authorization rules inherit from `AuthorizationRule` instead of `BusinessRule`.
 - Only one rule for `CreateObject` on the type
 - Only one rule for `EditObject` on the type
 
-If you add multiple authorization rules for the same action, only the last one added will be used.
+Adding a second authorization rule for the same property (or method) and action, or a second per-type rule for the same action, throws `ArgumentException` (parameter name `rule`) when the rules are registered, the first time an object of that type is created or the per-type rules are loaded.
 
 **Correct:**
 ```csharp
-// One rule per action - CORRECT
+// One rule per action; list every allowed role in that one rule - CORRECT
 BusinessRules.AddRule(
     new IsInRole(AuthorizationActions.WriteProperty, SalaryProperty, "Admin", "HR"));
 BusinessRules.AddRule(
@@ -34,11 +34,11 @@ BusinessRules.AddRule(
 
 **Incorrect:**
 ```csharp
-// Multiple rules for same action - WRONG! Only the last rule will be used
+// Two rules for the same property and action - WRONG! Throws ArgumentException
 BusinessRules.AddRule(
     new IsInRole(AuthorizationActions.WriteProperty, SalaryProperty, "Admin"));
 BusinessRules.AddRule(
-    new IsInRole(AuthorizationActions.WriteProperty, SalaryProperty, "HR")); // This replaces the previous rule!
+    new IsInRole(AuthorizationActions.WriteProperty, SalaryProperty, "HR"));
 ```
 
 If you need complex authorization logic, create a single custom rule that handles all the logic.
@@ -481,17 +481,18 @@ public class CanEditOrder : AuthorizationRule
 
     protected override void Execute(IAuthorizationContext context)
     {
-        var user = context.ApplicationContext.User;
+        // Principal (ClaimsPrincipal) exposes Claims; User (IPrincipal) doesn't (CS1061)
+        var principal = context.ApplicationContext.Principal;
 
         // Check if user is in Admin role OR is the order owner
-        if (user.IsInRole("Admin"))
+        if (principal.IsInRole("Admin"))
         {
             context.HasPermission = true;
         }
         else if (context.Target is Order order)
         {
             // Get current user's ID from claims
-            var userIdClaim = user.Claims.FirstOrDefault(c => c.Type == "UserId");
+            var userIdClaim = principal.Claims.FirstOrDefault(c => c.Type == "UserId");
             if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int userId))
             {
                 context.HasPermission = (order.OwnerId == userId);
@@ -584,20 +585,24 @@ public partial class Order : BusinessBase<Order>
 {
     // ... properties ...
 
+    // Register the method so rules and UI code can refer to it.
+    // Csla.MethodInfo implements IMemberInfo; System.Reflection.MethodInfo
+    // (from typeof(Order).GetMethod(...)) doesn't and won't compile here (CS1503).
+    public static readonly Csla.MethodInfo ApproveMethod = RegisterMethod(c => c.Approve());
+
     protected override void AddBusinessRules()
     {
         base.AddBusinessRules();
 
         // Authorize the Approve method
         BusinessRules.AddRule(
-            new CanApproveOrder(AuthorizationActions.ExecuteMethod,
-                typeof(Order).GetMethod(nameof(Approve))));
+            new CanApproveOrder(AuthorizationActions.ExecuteMethod, ApproveMethod));
     }
 
     public void Approve()
     {
         // Check authorization before executing
-        if (!CanExecuteMethod(nameof(Approve)))
+        if (!CanExecuteMethod(ApproveMethod))
             throw new System.Security.SecurityException("Not authorized to approve orders");
 
         // Approve the order
@@ -693,40 +698,21 @@ public static Task<bool> CanUserCreateOrderAsync(ApplicationContext applicationC
 
 ## UI Integration
 
-UI frameworks can query authorization rules to show/hide controls:
+UI code reads these rules; it never repeats them. Hide or disable what the user can't do: a denied property read returns the default value without an error, and a denied write throws `SecurityException`.
 
-```csharp
-// In a view model or controller
-public bool CanEditSalary
-{
-    get
-    {
-        if (_customer != null)
-            return _customer.CanWriteProperty(Customer.SalaryProperty);
-        return false;
-    }
-}
-```
-
-**In XAML (WPF/MAUI):**
-
-```xml
-<TextBox Text="{Binding Customer.Salary}"
-         IsEnabled="{Binding CanEditSalary}" />
-```
-
-**In Razor (Blazor):**
+- Per property or method: `Csla.Security.IAuthorizeReadWrite` (`CanReadProperty`, `CanWriteProperty`, `CanExecuteMethod`), implemented by `BusinessBase<T>` and `ReadOnlyBase<T>`.
+- Per type: `BusinessRules.HasPermission` / `HasPermissionAsync` with `CreateObject`, `GetObject`, `EditObject` or `DeleteObject`.
+- Each UI technology has a helper that wraps these calls: Blazor `GetPropertyInfo(...)` and `ViewModel<T>.Can*Object`, XAML `csla:PropertyInfo`/`PropertyStatus`/`ObjectStatus`, Windows Forms `ReadWriteAuthorization`, MVC `Html.HasPermission`, Razor Pages `PageModel<T>.Can*Item()`.
 
 ```razor
-@if (Customer.CanWriteProperty(Customer.SalaryProperty))
+@* Blazor: property metastate from the view model *@
+@if (vm.GetPropertyInfo(() => vm.Model.Salary).CanRead)
 {
-    <InputNumber @bind-Value="Customer.Salary" />
-}
-else
-{
-    <span>@Customer.Salary</span>
+    <TextInput Property="@(vm.GetPropertyInfo(() => vm.Model.Salary))" />
 }
 ```
+
+See `UiAuthorization.md` for every UI technology, direct use of `IAuthorizeReadWrite`, and how async rules behave in the UI.
 
 ## Combining Authorization and Validation
 
@@ -823,12 +809,12 @@ protected override void AddBusinessRules()
 {
     base.AddBusinessRules();
 
-    // Admin can write everything
+    // Only Admin can write Salary
     BusinessRules.AddRule(new IsInRole(AuthorizationActions.WriteProperty, SalaryProperty, "Admin"));
-    BusinessRules.AddRule(new IsInRole(AuthorizationActions.WriteProperty, TitleProperty, "Admin"));
 
-    // Manager can write some fields
-    BusinessRules.AddRule(new IsInRole(AuthorizationActions.WriteProperty, TitleProperty, "Manager"));
+    // Admin and Manager can write Title: one rule listing both roles
+    // (a second WriteProperty rule for TitleProperty would throw ArgumentException)
+    BusinessRules.AddRule(new IsInRole(AuthorizationActions.WriteProperty, TitleProperty, "Admin", "Manager"));
 }
 ```
 
@@ -955,3 +941,4 @@ public class CanApproveBasedOnAmount : AuthorizationRule
 - [BusinessRulesPriority.md](BusinessRulesPriority.md) - Rule priorities and execution order
 - [BusinessRulesValidation.md](BusinessRulesValidation.md) - Validation rules
 - [BusinessRulesAsync.md](BusinessRulesAsync.md) - Asynchronous rules (including async authorization)
+- [UiAuthorization.md](UiAuthorization.md) - Reading authorization rules from UI code: `IAuthorizeReadWrite`, per-type checks, and the helpers for each UI technology
