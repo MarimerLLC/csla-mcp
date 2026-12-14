@@ -79,7 +79,7 @@ services.AddScoped<IPersonDal, PersonDal>();
 
 > **CSLA 11:** If the DAL uses `Csla.Data.SqlClient`, it gets `Microsoft.Data.SqlClient` 8. Entra ID connection strings (`Authentication=Active Directory ...`) then need the `Microsoft.Data.SqlClient.Extensions.Azure` 8.x package, and `Azure.Identity` is no longer brought in. See `v11/SqlClientDataAccess.md`.
 
-The data portal creates a dependency injection scope for each root data portal invocation, and so the scoped database connection (and any other scoped services) will be automatically disposed when the data portal operation completes.
+The data portal creates a dependency injection scope for each root data portal invocation, and so the scoped database connection (and any other scoped services) will be automatically disposed when the data portal operation completes. Child operations and nested server-side data portal calls run in the same scope, so they share the connection. With `TransactionScope` transactions this one shared connection keeps the transaction from escalating to DTC. If the data access is `async`, also enable `TransactionScopeAsyncFlowOption` (see `TransactionsAsync.md`).
 
 ```csharp
 public class PersonDal : IPersonDal

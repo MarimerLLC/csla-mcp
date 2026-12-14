@@ -107,7 +107,7 @@ In CSLA 11 these values belong to each `CslaOptions` instance. They are no longe
 
 If both the attribute and `DefaultTransactionIsolationLevel` are `Unspecified`, the default factory creates the `TransactionScope` with `IsolationLevel.Unspecified`, and System.Transactions uses its own default isolation level (`Serializable`).
 
-**Async operation methods:** when your operation methods are `async`, use `TransactionScopeAsyncFlowOption.Enabled`, either on the attribute or as the `DataOptions` default. With the default `Suppress`, the ambient transaction does not flow across `await`, so data access code after an `await` may not enlist in the transaction, and disposing the scope on a different thread fails.
+**Async operation methods:** when your operation methods are `async`, use `TransactionScopeAsyncFlowOption.Enabled`, either on the attribute or as the `DataOptions` default. With the default `Suppress`, the ambient transaction does not flow across `await`, so data access code after an `await` may not enlist in the transaction, and disposing the scope on a different thread fails. If you create a `TransactionScope` yourself, pass `TransactionScopeAsyncFlowOption.Enabled` to its constructor too. See `TransactionsAsync.md` for the full guidance, including sharing one scoped connection to avoid DTC escalation.
 
 ## ITransactionScopeFactory
 

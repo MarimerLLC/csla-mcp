@@ -34,6 +34,7 @@ This folder contains documentation and code examples for the CSLA .NET framework
 | Document | Covers |
 | ---------- | -------- |
 | `Data-Access.md` | Data access layer patterns, DAL design, encapsulated invocation |
+| `TransactionsAsync.md` | `TransactionScope` with async data access: `TransactionScopeAsyncFlowOption.Enabled` (global, per method, manual), sharing one scoped connection to avoid DTC, incremental sync-to-async conversion |
 | `DataMapper.md` | Mapping between DTOs and business objects |
 | `DataPortalChannels.md` | Data portal channels architecture, built-in channels, implementing custom channels |
 | `BusinessRules.md` | Business rule implementation overview |
