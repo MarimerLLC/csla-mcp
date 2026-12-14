@@ -230,7 +230,6 @@ public partial class OrderLineEdit : BusinessBase<OrderLineEdit>
 **Important**: When a parent is a list, fetch all child data in one database query, then pass individual rows to each child's `FetchChild` operation. This avoids the N+1 query problem.
 
 ```csharp
-[CslaImplementProperties]
 public partial class OrderItemList : BusinessListBase<OrderItemList, OrderItemEdit>
 {
     [Fetch]

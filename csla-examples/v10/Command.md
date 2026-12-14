@@ -102,6 +102,54 @@ command = await processOrderPortal.ExecuteAsync(command);
 string tracking = command.TrackingNumber;
 ```
 
+## Authorization
+
+A command has no `AddBusinessRules` and no `ExecuteObject` action. The data portal authorizes it with per-type rules:
+
+| Call | Action checked | Checked against |
+| --- | --- | --- |
+| `ExecuteAsync(criteria)` / generated `...ExecuteAsync(...)` | **`EditObject`** | The command type, with the criteria, before `[Execute]` runs |
+| `ExecuteAsync(command)` (create, load, execute pattern) | **`EditObject`** | The command object |
+| `CreateAsync()` | `CreateObject` | The command type |
+
+A denied call throws `Csla.Security.SecurityException` ("User not authorized to execute object type ...") on the client, before anything reaches the server.
+
+Register the rules in a static `[ObjectAuthorizationRules]` method on the command:
+
+```csharp
+using Csla.Rules;
+using Csla.Rules.CommonRules;
+
+// inside ProcessOrder
+[ObjectAuthorizationRules]
+public static void AddObjectAuthorizationRules(IAddObjectAuthorizationRulesContext context)
+{
+    // Running the command is an EditObject check
+    Csla.Rules.BusinessRules.AddRule(typeof(ProcessOrder),
+        new IsInRole(AuthorizationActions.EditObject, "Shipping", "Admin"));
+
+    // Only needed for the create, load, execute pattern (CreateAsync)
+    Csla.Rules.BusinessRules.AddRule(typeof(ProcessOrder),
+        new IsInRole(AuthorizationActions.CreateObject, "Shipping", "Admin"));
+}
+```
+
+```csharp
+// WRONG: ExecuteMethod is for methods on a business object (CanExecuteMethod);
+// the data portal never checks it for a command, so everyone can run it
+Csla.Rules.BusinessRules.AddRule(typeof(ProcessOrder),
+    new IsInRole(AuthorizationActions.ExecuteMethod, "Shipping"));
+```
+
+UI code checks the same action to enable the button or link that runs the command:
+
+```csharp
+shipButton.Enabled = Csla.Rules.BusinessRules.HasPermission(
+    applicationContext, AuthorizationActions.EditObject, typeof(ProcessOrder));
+```
+
+See `UiAuthorization.md` and `BusinessRulesAuthorization.md`.
+
 ## Property Access in Commands
 
 * Use `LoadProperty()` to set output values in the `Execute` method

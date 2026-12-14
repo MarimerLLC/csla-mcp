@@ -10,6 +10,7 @@ The Editable Root List stereotype represents a root collection of editable child
 * List is fetched/created through root data portal
 * Children are saved through the list's save operation
 * Supports authorization rules on the list
+* No `[CslaImplementProperties]` on the list class: a list has no properties to generate, so the attribute does nothing (CSLA 11 reports it as warning `CSLA0030`). Keep it on the item classes
 
 **Important**: When you call `Save()` on the list, it automatically saves all child items through their Insert/Update/DeleteSelf operations.
 
@@ -26,7 +27,6 @@ using Csla;
 
 namespace MyApp.Business
 {
-    [CslaImplementProperties]
     public partial class OrderItemList : BusinessListBase<OrderItemList, OrderItemEdit>
     {
         [ObjectAuthorizationRules]

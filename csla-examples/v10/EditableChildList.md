@@ -10,6 +10,7 @@ The Editable Child List stereotype represents a collection of editable child obj
 * Uses child data portal operations (`[CreateChild]`, `[FetchChild]`)
 * List and its items are saved through parent's save operation
 * Cannot exist independently - always part of a parent
+* No `[CslaImplementProperties]` on the list class: a list has no properties to generate, so the attribute does nothing (CSLA 11 reports it as warning `CSLA0030`). Keep it on the item classes
 
 **Important**: The list is created and fetched by the parent, and saved when the parent saves (via `FieldManager.UpdateChildrenAsync()`).
 
@@ -26,7 +27,6 @@ using Csla;
 
 namespace MyApp.Business
 {
-    [CslaImplementProperties]
     public partial class OrderItemList : BusinessListBase<OrderItemList, OrderItemEdit>
     {
         [CreateChild]

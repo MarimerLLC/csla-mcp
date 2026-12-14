@@ -11,6 +11,7 @@ The Read-Only Root List stereotype represents a root collection of read-only chi
 * Cannot be modified after fetching
 * Supports authorization rules on the list
 * Declared `partial` so the CSLA 11 source generator can call its operation methods directly (analyzer `CSLA0024`)
+* No `[CslaImplementProperties]` on the list class: a list has no properties to generate, and CSLA 11 reports it as warning `CSLA0030`. A list takes only `partial` (and `[DataPortalExtensions]` if you use the generated data portal methods); keep `[CslaImplementProperties]` on the item classes
 
 **Important**: This is an immutable collection. Items cannot be added, removed, or modified after the list is fetched.
 
@@ -27,7 +28,6 @@ using Csla;
 
 namespace MyApp.Business
 {
-    [CslaImplementProperties]
     public partial class CustomerInfoList : ReadOnlyListBase<CustomerInfoList, CustomerInfo>
     {
         [ObjectAuthorizationRules]

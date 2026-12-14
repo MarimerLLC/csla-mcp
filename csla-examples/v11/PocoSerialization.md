@@ -180,7 +180,6 @@ public class Program
 ### Business Object
 
 ```csharp
-[CslaImplementProperties]
 public partial class ProductList : ReadOnlyListBase<ProductList, ProductInfo>
 {
     [Fetch]
