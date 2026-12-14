@@ -140,6 +140,15 @@ private async Task Update([Inject] IMyDataAccess dal)
 }
 ```
 
+To enable async flow for every transactional method at once, set the default in configuration:
+
+```csharp
+services.AddCsla(o =>
+    o.DataOptions.DefaultTransactionAsyncFlowOption = TransactionScopeAsyncFlowOption.Enabled);
+```
+
+With `Suppress`, the ambient transaction doesn't flow across `await`, so data access after an `await` may not be in the transaction and disposing the scope on another thread throws. To avoid escalating to a distributed (DTC) transaction, share one scoped, open connection for the whole data portal operation. See `TransactionsAsync.md` for details and guidance on converting synchronous data access to async.
+
 > **CSLA 11:** `TransactionalAttribute` no longer copies the `DataOptions` defaults when it is constructed. Unspecified values are resolved when the transaction is created, so configuration changes are always honored. `TimeoutInSeconds` is now `int?` and `AsyncFlowOption` is now `TransactionScopeAsyncFlowOption?`; both are `null` when the attribute doesn't set them. The `DataOptions` defaults are per `CslaOptions` instance instead of static. The server-side data portal creates the `TransactionScope` through an `ITransactionScopeFactory` service (default `DefaultTransactionScopeFactory`), which you can replace with `AddServerSideDataPortal(cfg => cfg.RegisterTransactionScopeFactory<MyFactory>())` to adjust the transaction per operation. See `v11/TransactionScopeFactory.md`.
 
 ## 3. Data Portal Operations
