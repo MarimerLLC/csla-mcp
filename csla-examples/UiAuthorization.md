@@ -67,6 +67,7 @@ Write reusable UI code (custom controls, grid column builders, form generators) 
 ```csharp
 using Csla.Security;
 
+// Pass registered names via nameof(...): an unknown name returns true (fails open)
 public static class UiAuthorization
 {
     public static bool CanShow(object? model, string propertyName) =>
@@ -80,7 +81,7 @@ public static class UiAuthorization
 }
 ```
 
-A string name must match the registered property name (`nameof(PersonEdit.Salary)`) or method name (`nameof(Order.Approve)`). A name with no rule returns `true`.
+A string name must match the registered property name or method name. **An unknown name fails open:** a misspelled or unregistered property name (`"Salery"`, a column caption) returns `true`, with only a `Trace.TraceError`. Always pass `nameof(PersonEdit.Salary)` / `nameof(Order.Approve)`, or use the typed overloads (`PersonEdit.SalaryProperty`, `Order.ApproveMethod`) when you know the type. A registered name with no rule also returns `true`.
 
 ## Per-Type Checks
 

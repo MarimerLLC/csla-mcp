@@ -215,16 +215,17 @@ public class RequiresManagerRole : AuthorizationRule
 **Usage:**
 
 ```csharp
-protected override void AddBusinessRules()
+// Per-type rules: register in [ObjectAuthorizationRules], not AddBusinessRules.
+// AddBusinessRules runs only when the first instance is created, so until then
+// HasPermission(..., typeof(Order)) and the data portal find no rule and allow everyone.
+[ObjectAuthorizationRules]
+public static void AddObjectAuthorizationRules(IAddObjectAuthorizationRulesContext context)
 {
-    base.AddBusinessRules();
-
-    // Object-level authorization
-    BusinessRules.AddRule(new RequiresManagerRole(AuthorizationActions.CreateObject));
-    BusinessRules.AddRule(new RequiresManagerRole(AuthorizationActions.DeleteObject));
+    Csla.Rules.BusinessRules.AddRule(typeof(Order), new RequiresManagerRole(AuthorizationActions.CreateObject));
+    Csla.Rules.BusinessRules.AddRule(typeof(Order), new RequiresManagerRole(AuthorizationActions.DeleteObject));
 
     // Anyone can fetch (no rule = allowed)
-    // Property-level rules control who can edit specific fields
+    // Property-level rules (in AddBusinessRules) control who can edit specific fields
 }
 ```
 

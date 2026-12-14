@@ -21,7 +21,7 @@ Authorization rules inherit from `AuthorizationRule` instead of `BusinessRule`.
 - Only one rule for `CreateObject` on the type
 - Only one rule for `EditObject` on the type
 
-Adding a second authorization rule for the same property (or method) and action, or a second per-type rule for the same action, throws `ArgumentException` (parameter name `rule`) when the rules are registered, the first time an object of that type is created or the per-type rules are loaded.
+Adding a second authorization rule for the same property (or method) and action, or a second per-type rule for the same action, throws `ArgumentException` (parameter name `rule`) when the rules are registered, the first time an object of that type is created or the per-type rules are loaded. Because that usually happens inside the first data portal create or fetch, you typically see it as the inner exception of a `DataPortalException` (message mentioning `rule`), not as a data access error.
 
 **Correct:**
 ```csharp
@@ -505,17 +505,19 @@ public class CanEditOrder : AuthorizationRule
 **Usage:**
 
 ```csharp
-protected override void AddBusinessRules()
+// Per-type rules go in [ObjectAuthorizationRules], not AddBusinessRules (see below)
+[ObjectAuthorizationRules]
+public static void AddObjectAuthorizationRules(IAddObjectAuthorizationRulesContext context)
 {
-    base.AddBusinessRules();
-
     // Control who can edit orders
-    BusinessRules.AddRule(new CanEditOrder(AuthorizationActions.EditObject));
+    Csla.Rules.BusinessRules.AddRule(typeof(Order), new CanEditOrder(AuthorizationActions.EditObject));
 
     // Control who can delete orders
-    BusinessRules.AddRule(new CanEditOrder(AuthorizationActions.DeleteObject));
+    Csla.Rules.BusinessRules.AddRule(typeof(Order), new CanEditOrder(AuthorizationActions.DeleteObject));
 }
 ```
+
+`context.Target` is the object only when the check has one (`IsSavable`, `HasPermission(applicationContext, action, order)`). A type-only check such as `portal.DeleteAsync(id)` or `HasPermission(..., typeof(Order))` has `Target == null`, so this rule allows only Admin there.
 
 ## Static Object Authorization
 
@@ -538,18 +540,28 @@ public static void AddObjectAuthorizationRules(IAddObjectAuthorizationRulesConte
 }
 ```
 
-**Alternative syntax using AddBusinessRules:**
+**Never register per-type (`CreateObject`, `GetObject`, `EditObject`, `DeleteObject`) rules in `AddBusinessRules`.** `AddBusinessRules` runs only when the first instance of the type is created. Before that, `BusinessRules.HasPermission(..., typeof(Customer))`, the data portal's create/fetch/delete authorization and UI checks such as `vm.CanCreateObject` find no rule and return `true`:
 
 ```csharp
+// WRONG: the first CreateAsync (and any per-type check before an instance exists) is allowed for everyone
 protected override void AddBusinessRules()
 {
     base.AddBusinessRules();
-
-    // Object-level authorization
     BusinessRules.AddRule(typeof(Customer),
         new IsInRole(AuthorizationActions.CreateObject, "Admin"));
+}
 
-    // Property-level authorization
+// RIGHT: per-type rules in [ObjectAuthorizationRules]; property rules in AddBusinessRules
+[ObjectAuthorizationRules]
+public static void AddObjectAuthorizationRules(IAddObjectAuthorizationRulesContext context)
+{
+    Csla.Rules.BusinessRules.AddRule(typeof(Customer),
+        new IsInRole(AuthorizationActions.CreateObject, "Admin"));
+}
+
+protected override void AddBusinessRules()
+{
+    base.AddBusinessRules();
     BusinessRules.AddRule(
         new IsInRole(AuthorizationActions.WriteProperty, SalaryProperty, "Admin"));
 }

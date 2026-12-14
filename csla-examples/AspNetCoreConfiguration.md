@@ -381,6 +381,8 @@ public class EditPersonModel(ApplicationContext applicationContext, IDataPortal<
 {
     public async Task<IActionResult> OnGetAsync(int id)
     {
+        // Forbid() needs a configured authentication scheme (see Cookie Authentication);
+        // without one it throws InvalidOperationException. Use StatusCode(403) in that case.
         if (!CanGetItem())
             return Forbid();
         Item = await portal.FetchAsync(id);

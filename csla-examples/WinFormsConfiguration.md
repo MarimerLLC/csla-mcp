@@ -295,19 +295,34 @@ public partial class PersonEditPage : UserControl
         //   readWriteAuthorization1.SetApplyAuthorization(salaryTextBox, true);
     }
 
+    // async void: catch here, or the exception reaches Application.ThreadException
     public async void LoadData(int id)
     {
-        _person = await _portal.FetchAsync(id);
-        personEditBindingSource.DataSource = _person;
-        readWriteAuthorization1.ResetControlAuthorization();
+        try
+        {
+            _person = await _portal.FetchAsync(id);
+            personEditBindingSource.DataSource = _person;
+            readWriteAuthorization1.ResetControlAuthorization();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message);
+        }
     }
 
     private async void saveButton_Click(object sender, EventArgs e)
     {
         personEditBindingSource.EndEdit();
-        _person = await _person.SaveAsync();
-        personEditBindingSource.DataSource = _person;
-        readWriteAuthorization1.ResetControlAuthorization();
+        try
+        {
+            _person = await _person.SaveAsync();
+            personEditBindingSource.DataSource = _person;
+            readWriteAuthorization1.ResetControlAuthorization();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message);
+        }
     }
 }
 ```
@@ -325,14 +340,18 @@ What it does to each control with `ApplyAuthorization = true`:
 
 - The control's `DataBindings` must use a `BindingSource` whose `Current` is the business object. A control bound directly to the object (`textBox.DataBindings.Add("Text", person, "Name")`) is skipped.
 - The binding's data member must be the property name, because it is passed to `IAuthorizeReadWrite.CanReadProperty(string)`/`CanWriteProperty(string)`.
-- `ReadWriteAuthorization` handles **property** rules only. For per-type rules (Save, Delete, New buttons), use `BusinessRules.HasPermission`:
+- `ReadWriteAuthorization` handles **property** rules only. For Save use `IsSavable`, which checks `CreateObject` for a new object, `EditObject` for an existing one and `DeleteObject` for a deleted one. For other per-type rules (Delete, New buttons), use `BusinessRules.HasPermission`:
 
 ```csharp
+// Save: IsSavable picks CreateObject/EditObject/DeleteObject from the object's state
+// (an EditObject check alone is wrong for a new object). Refresh it when the object changes.
+saveButton.Enabled = _person.IsSavable;
+
 // applicationContext: inject Csla.ApplicationContext (not System.Windows.Forms.ApplicationContext)
-saveButton.Enabled = Csla.Rules.BusinessRules.HasPermission(
-    applicationContext, Csla.Rules.AuthorizationActions.EditObject, typeof(PersonEdit));
 deleteButton.Enabled = Csla.Rules.BusinessRules.HasPermission(
     applicationContext, Csla.Rules.AuthorizationActions.DeleteObject, typeof(PersonEdit));
+newButton.Enabled = Csla.Rules.BusinessRules.HasPermission(
+    applicationContext, Csla.Rules.AuthorizationActions.CreateObject, typeof(PersonEdit));
 ```
 
 In CSLA 11 you can bind these buttons to `Csla.Mvvm.ViewModel<T>` instead (`CanSave`, `CanDelete`, `CanEditObject`, `CanDeleteObject`). For method rules, use `CanExecuteMethod`. See `UiAuthorization.md`.
