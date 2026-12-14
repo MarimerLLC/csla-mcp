@@ -359,6 +359,132 @@ app.Run();
 
 CSLA automatically uses the authenticated user from the HTTP context for authorization rules.
 
+## Using Authorization Rules in Pages and Views
+
+Show, hide and protect UI from the business object's authorization rules; don't repeat role checks in views or controllers. See `UiAuthorization.md` for the underlying APIs.
+
+### Razor Pages: PageModel&lt;T&gt;
+
+Derive from `Csla.AspNetCore.RazorPages.PageModel<T>` (its `Item` property holds the business object):
+
+| Member | Rule checked |
+| --- | --- |
+| `CanCreateItem()`, `CanGetItem()`, `CanEditItem()`, `CanDeleteItem()` | Per-type `CreateObject`, `GetObject`, `EditObject`, `DeleteObject` for `T` |
+| `GetPropertyInfo("Name")` | Returns `Csla.AspNetCore.PropertyInfo` for `Item`: `CanRead`, `CanWrite`, `ErrorText`, `WarningText`, `InformationText`, `IsBusy` |
+
+```csharp
+using Csla;
+using Microsoft.AspNetCore.Mvc;
+
+public class EditPersonModel(ApplicationContext applicationContext, IDataPortal<PersonEdit> portal)
+    : Csla.AspNetCore.RazorPages.PageModel<PersonEdit>(applicationContext)
+{
+    public async Task<IActionResult> OnGetAsync(int id)
+    {
+        // Forbid() needs a configured authentication scheme (see Cookie Authentication);
+        // without one it throws InvalidOperationException. Use StatusCode(403) in that case.
+        if (!CanGetItem())
+            return Forbid();
+        Item = await portal.FetchAsync(id);
+        return Page();
+    }
+}
+```
+
+```cshtml
+@page "{id:int}"
+@model EditPersonModel
+@{
+    var salary = Model.GetPropertyInfo(nameof(PersonEdit.Salary));
+}
+@if (salary.CanRead)
+{
+    <label asp-for="Item.Salary"></label>
+    if (salary.CanWrite)
+    {
+        <input asp-for="Item.Salary" />
+    }
+    else
+    {
+        <span>@Model.Item!.Salary.ToString("C")</span>
+    }
+    <span class="text-danger">@salary.ErrorText</span>
+}
+@if (Model.CanEditItem())
+{
+    <button type="submit">Save</button>
+}
+```
+
+- Call `GetPropertyInfo` **after** `Item` is set. Results are cached by property name for the page instance and keep the `Item` they were created with.
+- A property the user can't write is rendered as text, not as an input, so it isn't posted and keeps its fetched value when you bind into a fetched object.
+- `Can*Item()` uses the synchronous `BusinessRules.HasPermission`. With an async per-type rule it throws (`ArgumentOutOfRangeException` in CSLA 10 and earlier, `InvalidOperationException` while the rule runs in CSLA 11). Keep those rules synchronous or call `BusinessRules.HasPermissionAsync` yourself.
+
+### MVC Views: Html.HasPermission
+
+`Csla.Web.Mvc.HtmlExtensions` (in `Csla.AspNetCore`) adds `Html.HasPermission` overloads that return `granted` or `denied` markup:
+
+| Overload | Checks |
+| --- | --- |
+| `HasPermission(action, typeof(T), granted, denied)` | Per-type rule (`CreateObject`, `GetObject`, `EditObject`, `DeleteObject`) |
+| `HasPermission(action, typeof(T), Func<IHtmlHelper, HtmlString> grantedAction)` | Per-type rule; renders nothing when denied |
+| `HasPermission(action, target, member, granted, denied)` | `ReadProperty`, `WriteProperty` or `ExecuteMethod` on `target` (any `IAuthorizeReadWrite`) for `member` (an `IPropertyInfo` or `Csla.MethodInfo`) |
+| `HasPermission(action, target, member, grantedAction, deniedAction)` | Same, with `Func<IHtmlHelper, HtmlString>` for both results |
+
+`granted`/`denied` can be `string` or `HtmlString`; strings are emitted **without HTML encoding**.
+
+```cshtml
+@using Csla.Rules
+@using Csla.Web.Mvc
+@model PersonEdit
+
+@* per type: static markup only *@
+@Html.HasPermission(AuthorizationActions.DeleteObject, typeof(PersonEdit),
+    "<button type=\"submit\" formaction=\"/Person/Delete\">Delete</button>", "")
+
+@* per property: use the object directly so values are HTML-encoded *@
+@if (Model.CanReadProperty(PersonEdit.SalaryProperty))
+{
+    if (Model.CanWriteProperty(PersonEdit.SalaryProperty))
+    {
+        <input asp-for="Salary" />
+    }
+    else
+    {
+        <span>@Model.Salary.ToString("C")</span>
+    }
+}
+```
+
+- **Never** pass user data (names, descriptions) in a `string` `granted`/`denied` argument; it isn't encoded (XSS). Use `@if` with `CanReadProperty`/`CanWriteProperty` for anything that renders values.
+- The per-type overloads use the synchronous `BusinessRules.HasPermission` (see the Razor Pages note on async rules).
+
+### MVC Controllers and Razor Pages: Policy with CslaPermissionRequirement
+
+Protect an action or page with a per-type rule through ASP.NET Core authorization. CSLA doesn't register `CslaPermissionHandler` for MVC, so register it and a policy:
+
+```csharp
+using Csla.Rules;
+using Csla.Web.Mvc;
+using Microsoft.AspNetCore.Authorization;
+
+builder.Services.AddScoped<IAuthorizationHandler, CslaPermissionHandler>();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("EditPerson", policy => policy.AddRequirements(
+        new CslaPermissionRequirement(AuthorizationActions.EditObject, typeof(PersonEdit))));
+});
+```
+
+```csharp
+[Authorize(Policy = "EditPerson")]
+public async Task<IActionResult> Edit(int id) { /* ... */ }
+```
+
+- `CslaPermissionHandler` fails unauthenticated users, then evaluates the rule with `BusinessRules.HasPermissionAsync`, so async per-type rules work.
+- Blazor has its own `Csla.Blazor.CslaPermissionRequirement` and `[HasPermission]` attribute (see `BlazorDataBinding.md`). If a file imports both `Csla.Blazor` and `Csla.Web.Mvc`, qualify the type name (CS0104).
+- The `Csla.Web.Mvc.HasPermissionAttribute` action filter exists only for ASP.NET MVC 5 on .NET Framework; in ASP.NET Core use the policy above.
+
 ## Multi-Tier Configuration
 
 ### Using a Separate Data Portal Server
@@ -429,6 +555,7 @@ Both frameworks use the same CSLA configuration. The only differences are in how
 4. **Use async methods** - Prefer `FetchAsync`, `SaveAsync`, etc. for better scalability
 5. **Handle validation** - Check `IsSavable` before calling `SaveAsync()`. In CSLA 11, if the `CreateObject`/`EditObject`/`DeleteObject` authorization rule is async, the first read of `IsSavable` returns `false` and marks the object busy until the rule completes; call `await obj.WaitForIdle()` and then read `IsSavable` again
 6. **Register DAL services** - Use dependency injection for data access layer components
+7. **Read authorization from the business layer** - Use `PageModel<T>.Can*Item()`/`GetPropertyInfo`, `Html.HasPermission`, `CanReadProperty`/`CanWriteProperty` and `CslaPermissionRequirement` policies instead of role checks in views
 
 ## Troubleshooting
 

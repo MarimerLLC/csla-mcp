@@ -40,6 +40,7 @@ This folder contains documentation and code examples for the CSLA .NET framework
 | `BusinessRulesValidation.md` | Validation rules (Required, StringLength, etc.) |
 | `BusinessRulesAsync.md` | Async business rules |
 | `BusinessRulesAuthorization.md` | Authorization rules for properties and objects |
+| `UiAuthorization.md` | Reading authorization rules from UI code: `IAuthorizeReadWrite`, per-type `HasPermission`, and the helper for each UI technology (Blazor, WPF, MAUI, Avalonia, Windows Forms, MVC, Razor Pages) |
 | `BusinessRulesCalculation.md` | Calculated/derived property rules |
 | `BusinessRulesContext.md` | Rule context and execution flow |
 | `BusinessRulesObjectLevel.md` | Object-level validation rules |
@@ -172,6 +173,7 @@ External Links:
 - "async business rule validation" - Find async rule implementation
 - "data portal fetch operation" - Find fetch implementation details
 - "authorization rule property" - Find property-level authorization
+- "enable disable control authorization UI" - Find how UI code reads authorization rules
 - "command execute server" - Find command object patterns
 - "custom data portal channel" - Find channel implementation guidance
 - "upgrade to CSLA 11" - Find migration guidance for breaking changes

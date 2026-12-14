@@ -167,7 +167,45 @@ By using `PropertyStatus`, you can easily provide rich feedback to the user with
 Note the `xmlns:csla="clr-namespace:Csla.Xaml;assembly=Csla.Xaml"` namespace declaration that makes the `csla:PropertyStatus` control available in XAML.
 
 
-In this example, the `PropertyStatus` control will display information about the `Name` property of the bound business object.
+In this example, the `PropertyStatus` control will display information about the `Data` property of the bound business object, and the `TextBox` is enabled only when the user can write `Data`.
+
+## Authorization Helpers: PropertyInfo and ObjectStatus
+
+Bind controls to the business object's authorization rules instead of computing permissions in the view model. See `UiAuthorization.md` for the underlying APIs.
+
+### PropertyInfo (property rules, no visuals)
+
+`csla:PropertyInfo` exposes one property's state for binding: `CanRead`, `CanWrite`, `IsValid`, `ErrorText`, `WarningText`, `InformationText`, `RuleSeverity`, `BrokenRules`, `IsBusy`, `Value`, `FriendlyName`. On WPF it's a collapsed `FrameworkElement`. Bind its **`Property`** to the business object property (WPF uses `Property`; MAUI and Avalonia use `Path`):
+
+```xml
+<!-- DataContext is the PersonEdit business object (e.g. {Binding Model} from ViewModelBase<T>) -->
+<StackPanel xmlns:csla="clr-namespace:Csla.Xaml;assembly=Csla.Xaml">
+  <csla:PropertyInfo x:Name="SalaryInfo" Property="{Binding Salary}" />
+
+  <StackPanel Visibility="{Binding ElementName=SalaryInfo, Path=CanRead, Converter={StaticResource BooleanToVisibilityConverter}}">
+    <TextBlock Text="Salary" />
+    <TextBox Text="{Binding Salary, Mode=TwoWay}"
+             IsReadOnly="{Binding ElementName=SalaryInfo, Path=CanWrite, Converter={StaticResource InverseBooleanConverter}}" />
+  </StackPanel>
+</StackPanel>
+```
+
+`BooleanToVisibilityConverter` is built into WPF (declare it as a resource). `InverseBooleanConverter` is your own converter, or bind `IsEnabled` to `CanWrite` directly. Use `PropertyStatus` instead when you also want the built-in error/warning/information icon.
+
+### ObjectStatus (per-type rules and object state)
+
+`csla:ObjectStatus` (WPF only) is a decorator whose `DataContext` is the business object (or a `DataSourceProvider`). It exposes `CanCreateObject`, `CanGetObject`, `CanEditObject`, `CanDeleteObject`, `IsDirty`, `IsNew`, `IsDeleted`, `IsSavable` and `IsValid`:
+
+```xml
+<csla:ObjectStatus x:Name="PersonStatus" DataContext="{Binding Model}">
+  <StackPanel Orientation="Horizontal">
+    <Button Content="Save" IsEnabled="{Binding ElementName=PersonStatus, Path=IsSavable}" />
+    <Button Content="Delete" IsEnabled="{Binding ElementName=PersonStatus, Path=CanDeleteObject}" />
+  </StackPanel>
+</csla:ObjectStatus>
+```
+
+With `ViewModelBase<T>`, bind to the view model's `CanSave`, `CanDelete`, `CanCreateObject`, `CanEditObject`, ... instead; they combine object state with the same authorization rules. In CSLA 11, `ObjectStatus` and the view model use `HasPermissionAsync`, so async per-type rules work (the properties start `false` and raise `PropertyChanged` when the rule completes); in CSLA 10 and earlier an async per-type rule throws.
 
 ## Using CSLA in a ViewModel
 
@@ -293,7 +331,7 @@ builder.Services.AddCsla(options => options
 
 1. **Use dependency injection** - Always inject `IDataPortal<T>` rather than using static methods.
 2. **Use a host builder** - Configure your application using the `IHostBuilder` for a modern, DI-first approach.
-3. **Use `PropertyStatus`** - Leverage the `PropertyStatus` control to simplify displaying property-level information to the user.
+3. **Use `PropertyStatus` / `PropertyInfo`** - Bind field visibility and editability to their `CanRead`/`CanWrite` instead of duplicating authorization rules in the view model.
 4. **Use async methods** - Prefer `FetchAsync`, `SaveAsync`, etc. for a responsive user interface.
 5. **Handle validation** - Check `IsSavable` before calling `SaveAsync()`. In CSLA 11, `IsSavable` can be `false` while an async per-type authorization rule is running (the object is busy); it raises `PropertyChanged` for `IsSavable` when the rule completes, so bind to it rather than reading it once.
 6. **Register DAL services** - Use dependency injection for data access layer components if using the local data portal.
