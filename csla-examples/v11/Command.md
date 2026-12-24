@@ -121,6 +121,47 @@ command = await processOrderPortal.ExecuteAsync(command);
 string tracking = command.TrackingNumber;
 ```
 
+#### Create and Execute in One Call (CSLA 11.0.1 and later)
+
+When the inputs are criteria of the `[Create]` method and `[Execute]` has no criteria, add `[DataPortalExtensions]` and call the generated `CreateAndExecute` method:
+
+```csharp
+[CslaImplementProperties]
+[DataPortalExtensions(Prefix = "Portal")]
+public partial class OrderExists : CommandBase<OrderExists>
+{
+    public partial string OrderNumber { get; private set; }
+    public partial bool Exists { get; private set; }
+
+    [Create, RunLocal]
+    private void Create(string orderNumber)
+    {
+        LoadProperty(OrderNumberProperty, orderNumber);
+    }
+
+    [Execute]
+    private async Task Execute([Inject] IOrderDal dal)
+    {
+        LoadProperty(ExistsProperty, await dal.ExistsAsync(ReadProperty(OrderNumberProperty)));
+    }
+}
+```
+
+```csharp
+// RIGHT: runs [Create] with the criteria, then [Execute]
+var command = await orderExistsPortal.PortalCreateAndExecuteAsync("4711");
+
+// RIGHT: same result in two steps, using the generated overload that takes the command
+var command = await orderExistsPortal.PortalCreateAsync("4711");
+command = await orderExistsPortal.PortalExecuteAsync(command);
+
+// WRONG: executes a new command without calling [Create], so OrderNumber is empty.
+// It compiles, and no analyzer reports it.
+var command = await orderExistsPortal.PortalExecuteAsync();
+```
+
+In CSLA 11.0.0, `PortalCreateAndExecuteAsync` and the `PortalExecuteAsync(command)` overload don't exist: call `PortalCreateAsync(...)` and then `ExecuteAsync(command)`. For a new command, prefer passing the inputs as criteria of `[Execute]` (see [Execute and Evaluate](#execute-and-evaluate-recommended)), which makes one data portal call. See `DataPortalExtensions.md`.
+
 ## Execute Method Requirements (CSLA 11)
 
 * The method must have the `[Execute]` attribute. The data portal no longer finds a method named `DataPortal_Execute` by name, and an attribute-less method is never called (analyzer `CSLA0014` warns and its code fix adds the attribute).
@@ -180,6 +221,7 @@ A command has no `AddBusinessRules` and no `ExecuteObject` action. The data port
 | `ExecuteAsync(criteria)` / generated `...ExecuteAsync(...)` | **`EditObject`** | The command type, with the criteria, before `[Execute]` runs |
 | `ExecuteAsync(command)` (create, load, execute pattern) | **`EditObject`** | The command object |
 | `CreateAsync()` | `CreateObject` | The command type |
+| Generated `...CreateAndExecuteAsync(...)` (11.0.1 and later) | `CreateObject`, then `EditObject` | The command type for the create, then the command object |
 
 A denied call throws `Csla.Security.SecurityException` ("User not authorized to execute object type ...") on the client, before anything reaches the server.
 

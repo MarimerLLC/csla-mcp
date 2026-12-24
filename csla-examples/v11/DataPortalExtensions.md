@@ -163,7 +163,7 @@ The prefix must be a valid C# identifier, otherwise nothing is generated for the
 * **Default values** are kept, including enum values: `[Fetch] void Find(string name, int page = 1)` produces `FindAsync(this IDataPortal<T> portal, string name, int page = 1)`.
 * **`params` arrays** are kept: `[Create] void NewWith(params int[] values)` produces `NewWithAsync(this IDataPortal<T> portal, params int[] values)`.
 * **Nullable annotations** are kept (`string? name`).
-* Parameter names that collide with the generated names `portal` or `__invoker` are handled automatically.
+* Parameter names that collide with the generated names `portal`, `__invoker` or `__command` are handled automatically.
 
 ## Child portals
 
@@ -221,7 +221,77 @@ public partial class RecalculateCommand : CommandBase<RecalculateCommand>
 var result = await portal.RunAsync(10);
 ```
 
-Executing an existing command object (`portal.ExecuteAsync(command)`) is unchanged.
+### Commands that are created and then executed (CSLA 11.0.1 and later)
+
+When a command has an `[Execute]` method **without criteria**, the generator also creates:
+
+* An overload of the execute method that takes the command object.
+* One `CreateAndExecute` method per `[Create]` method, with the criteria of that `[Create]` method.
+
+```csharp
+[CslaImplementProperties]
+[DataPortalExtensions(Prefix = "Portal")]
+public partial class OrderExists : CommandBase<OrderExists>
+{
+  public partial string OrderNumber { get; private set; }
+  public partial bool Exists { get; private set; }
+
+  [Create, RunLocal]
+  private void Create(string orderNumber) => LoadProperty(OrderNumberProperty, orderNumber);
+
+  [Execute]
+  private async Task Execute([Inject] IOrderDal dal)
+    => LoadProperty(ExistsProperty, await dal.ExistsAsync(ReadProperty(OrderNumberProperty)));
+}
+
+// Generated for the [Create] and [Execute] methods (each also has a sync version):
+//   Task<OrderExists> PortalCreateAsync(this IDataPortal<OrderExists> portal, string orderNumber)
+//   Task<OrderExists> PortalExecuteAsync(this IDataPortal<OrderExists> portal)
+// Also generated in CSLA 11.0.1 and later:
+//   Task<OrderExists> PortalExecuteAsync(this IDataPortal<OrderExists> portal, OrderExists command)
+//   Task<OrderExists> PortalCreateAndExecuteAsync(this IDataPortal<OrderExists> portal, string orderNumber)
+```
+
+Create and execute in one call:
+
+```csharp
+var command = await portal.PortalCreateAndExecuteAsync("4711");
+bool exists = command.Exists;
+```
+
+Use the command overload when you change the command between the two steps. Always use the returned object:
+
+```csharp
+var command = await portal.PortalCreateAsync("4711");
+// ... set other input properties ...
+command = await portal.PortalExecuteAsync(command);
+```
+
+**Never call the execute method without arguments on a command that gets its input from `[Create]`.** It executes a new command object and does not call any `[Create]` method. It compiles, and no analyzer reports it:
+
+```csharp
+// WRONG: [Create] never runs, so OrderNumber is empty inside [Execute]
+var command = await portal.PortalExecuteAsync();
+
+// RIGHT
+var command = await portal.PortalCreateAndExecuteAsync("4711");
+```
+
+Rules:
+
+* The method name is `Prefix` + `CreateAndExecute` + suffix. It does not use the names of the `[Create]` and `[Execute]` methods. It is generated even without a prefix, because `IDataPortal<T>` has no `CreateAndExecuteAsync` method.
+* `CreateAndExecute` calls the data portal twice. Put `[RunLocal]` on the `[Create]` method, when it needs no server resources, to avoid a server call for the create.
+* Both authorization checks apply: `CreateObject` for the create, `EditObject` for the execute.
+* An `[Execute]` or `[Create]` method marked with `[NoDataPortalExtension]` is not used for these methods.
+* If an operation method already produces an extension method with the same name and parameter types, that one is generated instead, without a diagnostic.
+
+In CSLA 11.0.0 these methods don't exist: `PortalCreateAndExecuteAsync` fails with CS1061 and `PortalExecuteAsync(command)` with CS1501. Upgrade to 11.0.1, or use the untyped execute for the second step:
+
+```csharp
+// CSLA 11.0.0
+var command = await portal.PortalCreateAsync("4711");
+command = await portal.ExecuteAsync(command);
+```
 
 ## Enabling the generator for a whole assembly
 
@@ -339,6 +409,8 @@ mock.Setup(p => p.FetchAsync(It.Is<object[]>(c => c.Length == 1 && (int)c[0] == 
 
 var person = await mock.Object.GetByIdAsync(42);   // calls FetchAsync(new object[] { 42 })
 ```
+
+For `CreateAndExecute` methods (CSLA 11.0.1 and later), set up both `CreateAsync(object[])` and `ExecuteAsync(T command)` on the mock.
 
 ## Diagnostics
 

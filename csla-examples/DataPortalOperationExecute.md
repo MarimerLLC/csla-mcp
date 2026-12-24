@@ -146,6 +146,8 @@ if (command.Success)
     Console.WriteLine($"Processed on {command.ProcessedDate}");
 ```
 
+> **CSLA 11.0.1 and later:** When the inputs are criteria of the `[Create]` method and `[Execute]` has no criteria, `[DataPortalExtensions(Prefix = "Portal")]` also generates `PortalCreateAndExecuteAsync(...)`, which takes the `[Create]` criteria and does both steps, and `PortalExecuteAsync(command)`. Never call `PortalExecuteAsync()` without the command: it executes a new command without calling `[Create]`, so the inputs are missing. See `v11/DataPortalExtensions.md`.
+
 ## Important Notes
 
 1. **Commands are stateless** - each execution is independent
