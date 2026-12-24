@@ -116,6 +116,17 @@ var person = await portal.PortalFetchAsync(42);
 
 Once enabled, analyzer CSLA0025 (warning) flags untyped calls that a generated method can replace, with a code fix. It also flags calls in `.razor`/`.cshtml` files (change those by hand; no code fix there) and calls for business classes in a referenced assembly (rebuild that assembly with the current `Csla` package first). See [DataPortalExtensions.md](DataPortalExtensions.md). If you used Stefan Ossendorf's `Csla.DataPortalExtensions` package, switch to the built-in generator.
 
+That package's `CreateAndExecuteCommand(...)` methods, and its execute methods that take a command object, have built-in equivalents in **CSLA 11.0.1 and later** (not in 11.0.0):
+
+```csharp
+// Before (Csla.DataPortalExtensions package)
+var command = await portal.CreateAndExecuteCommand("4711", true);
+// After (built-in generator, Prefix = "Portal")
+var command = await portal.PortalCreateAndExecuteAsync("4711", true);
+```
+
+Do not replace it with `portal.PortalExecuteAsync()`: that compiles, but executes a new command without calling `[Create]`.
+
 ## Blazor sessions are purged automatically
 
 When Blazor state management is on (`UseInMemoryApplicationContextManager = false`), the server keeps each user's session in the `ISessionStore` until something calls `ISessionManager.PurgeSessions`. In CSLA 10 the app had to schedule that call itself, and sessions were never removed otherwise. In CSLA 11, `AddServerSideBlazor` registers a hosted background service that does it, on by default, and **removes sessions that haven't been touched for 1 hour**:

@@ -111,7 +111,7 @@ External Links:
 
 - `UpgradingToCsla11.md` - Breaking changes and migration steps from CSLA 10 to CSLA 11: checklist, project, data portal, property and collection changes
 - `UpgradingToCsla11Part2.md` - CSLA 10 to 11 upgrade, part 2: transactions, authorization, business rules, serialization, data access, RabbitMQ, ASP.NET Core and Blazor, view models, analyzers
-- `DataPortalExtensions.md` - `[DataPortalExtensions]` strongly typed data portal extension methods
+- `DataPortalExtensions.md` - `[DataPortalExtensions]` strongly typed data portal extension methods, including `CreateAndExecuteAsync` for commands (11.0.1 and later)
 - `DataPortalOperationDispatch.md` - Generated `IDataPortalOperations` dispatch and why classes should be `partial`
 - `TransactionScopeFactory.md` - `[Transactional]`, `DataOptions` transaction defaults and `ITransactionScopeFactory`
 - `AzureTableStorageSessionStore.md` - `Csla.Blazor.State.AzureTableStorage` package: Blazor session store in Azure Table Storage, client selection, multi-server behavior and purging
@@ -179,6 +179,7 @@ External Links:
 - "custom data portal channel" - Find channel implementation guidance
 - "upgrade to CSLA 11" - Find migration guidance for breaking changes
 - "strongly typed data portal extension methods" - Find `[DataPortalExtensions]` usage
+- "create and execute a command in one call" - Find the generated `CreateAndExecuteAsync` methods
 **The search combines:**
 
 - **Semantic/vector search** - Understands concept similarity
