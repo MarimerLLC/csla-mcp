@@ -95,15 +95,16 @@ namespace MyApp.Business
             BusinessRules.AddRule(new CalcOrderTotal(LineItemsProperty, OrderTotalProperty));
         }
 
-        protected override async void OnChildChanged(ChildChangedEventArgs e)
+        protected override void OnChildChanged(ChildChangedEventArgs e)
         {
-            base.OnChildChanged(e);
-
-            // Recalculate order total when line items change
-            if (e.ChildObject is LineItemEdit || e.ListChangedArgs != null)
+            // Recalculate order total when line items change, are added or are removed
+            if (e.ChildObject is LineItemEdit || e.CollectionChangedArgs != null)
             {
-                await BusinessRules.CheckRulesAsync(LineItemsProperty);
+                BusinessRules.CheckRules(LineItemsProperty);
             }
+
+            // Last: raises ChildChanged, so the UI reads IsSavable after the rules have run
+            base.OnChildChanged(e);
         }
 
         [Create]

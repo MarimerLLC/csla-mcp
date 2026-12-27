@@ -111,6 +111,7 @@ An authorization rule that throws while the status properties (`CanSave`, `CanEd
 * `Csla.Blazor.ViewModel<T>` implements `INotifyPropertyChanged` and has the XAML status members (`IsDirty`, `IsValid`, `CanSave`, `CanCancel`, ...).
 * `RefreshAsync` waits for the per-type permissions, and the `Can*Object` getters don't throw for async authorization rules.
 * `ManageObjectLifetime` defaults to `false`.
+* `CanSave` is recalculated when the model raises `PropertyChanged` or `ChildChanged`. If a parent object runs rules in `OnChildChanged`, it must run them **before** `base.OnChildChanged(e)`, or `CanSave` keeps its old value. See `BusinessRulesChildChanged.md`.
 
 Derived Blazor view model:
 

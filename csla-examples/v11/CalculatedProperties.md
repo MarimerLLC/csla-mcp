@@ -145,8 +145,9 @@ public partial class OrderEdit : BusinessBase<OrderEdit>
 
     protected override void OnChildChanged(Csla.Core.ChildChangedEventArgs e)
     {
-        base.OnChildChanged(e);
+        // Run rules before the base method raises ChildChanged, so the UI reads current values
         BusinessRules.CheckRules(OrderTotalProperty);
+        base.OnChildChanged(e);
     }
 
     private class CalcOrderTotal : BusinessRule

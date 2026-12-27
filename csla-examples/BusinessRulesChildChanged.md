@@ -13,7 +13,10 @@ The parent cannot use standard `Dependency` rules because those only work for pr
 
 1. Override the virtual `OnChildChanged` method
 2. Examine the event args to determine what changed
-3. Call `BusinessRules.CheckRulesAsync()` to trigger rules on the appropriate parent property
+3. Call `BusinessRules.CheckRules(property)` to trigger rules on the appropriate parent property
+4. Call `base.OnChildChanged(e)` **last**, after the parent's rules have run
+
+**Rule:** run the parent's rules *before* `base.OnChildChanged(e)`. The base method raises `ChildChanged`, and that is when a UI reads `IsValid` and `IsSavable`. With the opposite order, a Blazor Save button can stay disabled (or enabled) after the parent's validity changes. See [Run Rules Before Calling the Base Method](#run-rules-before-calling-the-base-method).
 
 ## Complete Implementation Example
 
@@ -26,6 +29,7 @@ using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
 using Csla;
+using Csla.Core;
 using Csla.Rules;
 using Csla.Rules.CommonRules;
 
@@ -228,7 +232,7 @@ namespace MyApp.Business
 
             // Rule to calculate order total from the child list
             // This rule is attached to the LineItems property and will be
-            // triggered when we call BusinessRules.CheckRulesAsync(LineItemsProperty)
+            // triggered when we call BusinessRules.CheckRules(LineItemsProperty)
             BusinessRules.AddRule(new CalcOrderTotal(LineItemsProperty, OrderTotalProperty));
         }
 
@@ -236,10 +240,8 @@ namespace MyApp.Business
         /// Override OnChildChanged to detect changes in child line items
         /// and trigger recalculation of the order total.
         /// </summary>
-        protected override async void OnChildChanged(ChildChangedEventArgs e)
+        protected override void OnChildChanged(ChildChangedEventArgs e)
         {
-            base.OnChildChanged(e);
-
             // Check if the change occurred in a LineItemEdit object
             if (e.ChildObject is LineItemEdit)
             {
@@ -254,7 +256,7 @@ namespace MyApp.Business
                         changedProperty == nameof(LineItemEdit.LineItemTotal))
                     {
                         // Trigger rules on the LineItems property to recalculate OrderTotal
-                        await BusinessRules.CheckRulesAsync(LineItemsProperty);
+                        BusinessRules.CheckRules(LineItemsProperty);
                     }
                 }
             }
@@ -263,14 +265,17 @@ namespace MyApp.Business
             if (e.ListChangedArgs != null)
             {
                 // ListChanged indicates items were added, removed, or moved
-                await BusinessRules.CheckRulesAsync(LineItemsProperty);
+                BusinessRules.CheckRules(LineItemsProperty);
             }
 
             // Alternative: handle CollectionChanged for more detailed info
             if (e.CollectionChangedArgs != null)
             {
-                await BusinessRules.CheckRulesAsync(LineItemsProperty);
+                BusinessRules.CheckRules(LineItemsProperty);
             }
+
+            // Last: raises ChildChanged, so the UI reads IsSavable after the rules have run
+            base.OnChildChanged(e);
         }
 
         [Create]
@@ -372,7 +377,7 @@ namespace MyApp.Business
     /// <summary>
     /// Calculates the order total by summing all line item totals.
     /// This rule is attached to the LineItems property so it runs
-    /// when BusinessRules.CheckRulesAsync(LineItemsProperty) is called.
+    /// when BusinessRules.CheckRules(LineItemsProperty) is called.
     /// </summary>
     public class CalcOrderTotal : BusinessRule
     {
@@ -419,15 +424,40 @@ The `OnChildChanged` virtual method is called whenever a child object changes an
 Simply override the method to respond to child changes:
 
 ```csharp
-protected override async void OnChildChanged(ChildChangedEventArgs e)
+protected override void OnChildChanged(ChildChangedEventArgs e)
 {
+    // Handle the change: run the parent's rules here
+
     base.OnChildChanged(e);
-    
-    // Handle the change
 }
 ```
 
-**Note:** Always call `base.OnChildChanged(e)` to ensure the `ChildChanged` event is raised for any external subscribers.
+**Note:** Always call `base.OnChildChanged(e)`, on every path through the method, to ensure the `ChildChanged` event is raised for the UI, for objects higher in the graph and for any other subscribers. Don't `return` before it.
+
+### Run Rules Before Calling the Base Method
+
+`base.OnChildChanged(e)` raises `ChildChanged`. The Blazor `ViewModel<T>` handles that event by recalculating its status (in CSLA 11, `CanSave`), and pages rerender. If the parent's rules run afterwards, the view model has already read the old `IsSavable`.
+
+Blazor apps use `PropertyChangedModes.Windows`, in which CSLA doesn't raise `PropertyChanged` for `IsValid` or `IsSavable`. A validation rule that only adds or clears a broken rule on the parent raises no other event, so nothing corrects the stale value until the next change.
+
+```csharp
+// Wrong: ChildChanged is raised while IsSavable still has its old value.
+// In Blazor, ViewModel.CanSave stays out of date and the Save button is stuck.
+protected override void OnChildChanged(ChildChangedEventArgs e)
+{
+    base.OnChildChanged(e);
+    BusinessRules.CheckRules(LineItemsProperty);
+}
+
+// Right: IsSavable is current when ChildChanged is raised.
+protected override void OnChildChanged(ChildChangedEventArgs e)
+{
+    BusinessRules.CheckRules(LineItemsProperty);
+    base.OnChildChanged(e);
+}
+```
+
+Use `CheckRules(property)`, not `async void` with `await CheckRulesAsync(property)`. Synchronous rules are complete when `CheckRules` returns. Asynchronous rules are started, and CSLA raises `PropertyChanged` and `BusyChanged` when they complete, so the view model updates again then. Awaiting them before the base call would delay `ChildChanged` until they finish.
 
 ### ChildChangedEventArgs Properties
 
@@ -443,10 +473,8 @@ The `ChildChangedEventArgs` provides information about what changed:
 ### Checking What Changed
 
 ```csharp
-protected override async void OnChildChanged(ChildChangedEventArgs e)
+protected override void OnChildChanged(ChildChangedEventArgs e)
 {
-    base.OnChildChanged(e);
-    
     // Check the type of child that changed
     if (e.ChildObject is LineItemEdit lineItem)
     {
@@ -471,22 +499,24 @@ protected override async void OnChildChanged(ChildChangedEventArgs e)
         var action = e.CollectionChangedArgs.Action;
         // NotifyCollectionChangedAction.Add, Remove, Replace, etc.
     }
+
+    base.OnChildChanged(e);
 }
 ```
 
 ### Triggering Parent Rules
 
-When you detect a relevant child change, trigger rules on the appropriate parent property:
+When you detect a relevant child change, trigger rules on the appropriate parent property, before calling `base.OnChildChanged(e)`:
 
 ```csharp
 // Trigger rules on a specific property
-await BusinessRules.CheckRulesAsync(LineItemsProperty);
+BusinessRules.CheckRules(LineItemsProperty);
 
 // This causes any rules attached to LineItemsProperty to execute,
 // which can calculate dependent properties like OrderTotal
 ```
 
-## Alternative Approach: Using BusinessRules.CheckRulesAsync with Specific Property
+## Alternative Approach: Using BusinessRules.CheckRules with Specific Property
 
 Instead of attaching a rule to the child list property, you can trigger rules on the calculated property directly:
 
@@ -499,15 +529,15 @@ protected override void AddBusinessRules()
     BusinessRules.AddRule(new CalcOrderTotalDirect(OrderTotalProperty));
 }
 
-protected override async void OnChildChanged(ChildChangedEventArgs e)
+protected override void OnChildChanged(ChildChangedEventArgs e)
 {
-    base.OnChildChanged(e);
-    
     if (ShouldRecalculateTotal(e))
     {
         // Trigger rules on the calculated property directly
-        await BusinessRules.CheckRulesAsync(OrderTotalProperty);
+        BusinessRules.CheckRules(OrderTotalProperty);
     }
+
+    base.OnChildChanged(e);
 }
 
 private bool ShouldRecalculateTotal(ChildChangedEventArgs e)
@@ -555,31 +585,31 @@ For deeper object graphs, `OnChildChanged` is called for changes at any level:
 // Order -> LineItems -> LineItem -> SubItems -> SubItem
 // A change to SubItem.Property will trigger OnChildChanged on Order
 
-protected override async void OnChildChanged(ChildChangedEventArgs e)
+protected override void OnChildChanged(ChildChangedEventArgs e)
 {
-    base.OnChildChanged(e);
-    
     // Handle changes at any level
     switch (e.ChildObject)
     {
         case SubItemEdit subItem:
             // Handle sub-item changes
-            await BusinessRules.CheckRulesAsync(LineItemsProperty);
+            BusinessRules.CheckRules(LineItemsProperty);
             break;
             
         case LineItemEdit lineItem:
             // Handle line item changes
             if (IsRelevantLineItemChange(e))
             {
-                await BusinessRules.CheckRulesAsync(LineItemsProperty);
+                BusinessRules.CheckRules(LineItemsProperty);
             }
             break;
             
         case LineItemList list:
             // Handle list-level changes
-            await BusinessRules.CheckRulesAsync(LineItemsProperty);
+            BusinessRules.CheckRules(LineItemsProperty);
             break;
     }
+
+    base.OnChildChanged(e);
 }
 ```
 
@@ -614,33 +644,31 @@ order.ChildChanged += (sender, e) =>
 Only trigger rules when relevant properties change:
 
 ```csharp
-protected override async void OnChildChanged(ChildChangedEventArgs e)
+protected override void OnChildChanged(ChildChangedEventArgs e)
 {
-    base.OnChildChanged(e);
-    
     // Only recalculate for specific property changes
     if (e.ChildObject is LineItemEdit && e.PropertyChangedArgs != null)
     {
         var propName = e.PropertyChangedArgs.PropertyName;
         
-        // Ignore changes to non-financial properties
-        if (propName == nameof(LineItemEdit.ProductName))
-            return;
-        
-        // Only recalculate for Quantity, UnitPrice, or LineItemTotal
+        // Only recalculate for Quantity, UnitPrice, or LineItemTotal,
+        // not for non-financial properties such as ProductName
         if (propName == nameof(LineItemEdit.Quantity) ||
             propName == nameof(LineItemEdit.UnitPrice) ||
             propName == nameof(LineItemEdit.LineItemTotal))
         {
-            await BusinessRules.CheckRulesAsync(LineItemsProperty);
+            BusinessRules.CheckRules(LineItemsProperty);
         }
     }
+
+    // Always call the base method, also when no rules were run
+    base.OnChildChanged(e);
 }
 ```
 
 ### Debouncing Rapid Changes
 
-For scenarios with rapid changes (e.g., user typing quickly), consider debouncing:
+For scenarios with rapid changes (e.g., user typing quickly), consider debouncing. The rules then run after `ChildChanged` has been raised, so raise `PropertyChanged` yourself once they have run; otherwise a Blazor view model keeps the old `IsSavable`:
 
 ```csharp
 private CancellationTokenSource _recalculateCts;
@@ -663,6 +691,9 @@ protected override async void OnChildChanged(ChildChangedEventArgs e)
         
         // No more changes - recalculate
         await BusinessRules.CheckRulesAsync(LineItemsProperty);
+
+        // ChildChanged was already raised, so tell the UI that the state changed
+        OnPropertyChanged(LineItemsProperty);
     }
     catch (TaskCanceledException)
     {
@@ -718,9 +749,9 @@ order = await order.SaveAsync();
 The `OnChildChanged` override enables parent objects to respond to changes anywhere in the object graph. Key points:
 
 1. **Override OnChildChanged** - simpler than event subscription, works automatically after serialization
-2. **Call base.OnChildChanged(e)** - ensures the `ChildChanged` event is raised for external subscribers
-3. **Examine ChildChangedEventArgs** to determine what changed
-4. **Call `BusinessRules.CheckRulesAsync(property)`** on the appropriate property to trigger parent-level rules
+2. **Examine ChildChangedEventArgs** to determine what changed
+3. **Call `BusinessRules.CheckRules(property)`** on the appropriate property to trigger parent-level rules
+4. **Call base.OnChildChanged(e) last** - raises the `ChildChanged` event after the rules have run, so a UI reads the current `IsSavable`
 5. **Filter events** to avoid unnecessary rule execution
 
 ## Related Documentation
