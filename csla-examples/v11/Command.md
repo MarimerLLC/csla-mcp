@@ -151,16 +151,16 @@ public partial class OrderExists : CommandBase<OrderExists>
 // RIGHT: runs [Create] with the criteria, then [Execute]
 var command = await orderExistsPortal.PortalCreateAndExecuteAsync("4711");
 
-// RIGHT: same result in two steps, using the generated overload that takes the command
+// RIGHT: same result in two steps
 var command = await orderExistsPortal.PortalCreateAsync("4711");
-command = await orderExistsPortal.PortalExecuteAsync(command);
+command = await orderExistsPortal.ExecuteAsync(command);
 
 // WRONG: executes a new command without calling [Create], so OrderNumber is empty.
 // It compiles, and no analyzer reports it.
 var command = await orderExistsPortal.PortalExecuteAsync();
 ```
 
-In CSLA 11.0.0, `PortalCreateAndExecuteAsync` and the `PortalExecuteAsync(command)` overload don't exist: call `PortalCreateAsync(...)` and then `ExecuteAsync(command)`. For a new command, prefer passing the inputs as criteria of `[Execute]` (see [Execute and Evaluate](#execute-and-evaluate-recommended)), which makes one data portal call. See `DataPortalExtensions.md`.
+In CSLA 11.0.0, `PortalCreateAndExecuteAsync` doesn't exist: use the two-step form. For a new command, prefer passing the inputs as criteria of `[Execute]` (see [Execute and Evaluate](#execute-and-evaluate-recommended)), which makes one data portal call. See `DataPortalExtensions.md`.
 
 ## Execute Method Requirements (CSLA 11)
 

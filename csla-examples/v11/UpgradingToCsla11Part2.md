@@ -116,7 +116,7 @@ var person = await portal.PortalFetchAsync(42);
 
 Once enabled, analyzer CSLA0025 (warning) flags untyped calls that a generated method can replace, with a code fix. It also flags calls in `.razor`/`.cshtml` files (change those by hand; no code fix there) and calls for business classes in a referenced assembly (rebuild that assembly with the current `Csla` package first). See [DataPortalExtensions.md](DataPortalExtensions.md). If you used Stefan Ossendorf's `Csla.DataPortalExtensions` package, switch to the built-in generator.
 
-That package's `CreateAndExecuteCommand(...)` methods, and its execute methods that take a command object, have built-in equivalents in **CSLA 11.0.1 and later** (not in 11.0.0):
+That package's `CreateAndExecuteCommand(...)` methods have a built-in equivalent in **CSLA 11.0.1 and later** (not in 11.0.0). Its execute methods that take a command object have none: call `portal.ExecuteAsync(command)`.
 
 ```csharp
 // Before (Csla.DataPortalExtensions package)

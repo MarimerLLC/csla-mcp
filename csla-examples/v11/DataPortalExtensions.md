@@ -223,10 +223,7 @@ var result = await portal.RunAsync(10);
 
 ### Commands that are created and then executed (CSLA 11.0.1 and later)
 
-When a command has an `[Execute]` method **without criteria**, the generator also creates:
-
-* An overload of the execute method that takes the command object.
-* One `CreateAndExecute` method per `[Create]` method, with the criteria of that `[Create]` method.
+When a command has an `[Execute]` method **without criteria**, the generator also creates one `CreateAndExecute` method per `[Create]` method, with the criteria of that `[Create]` method.
 
 ```csharp
 [CslaImplementProperties]
@@ -248,7 +245,6 @@ public partial class OrderExists : CommandBase<OrderExists>
 //   Task<OrderExists> PortalCreateAsync(this IDataPortal<OrderExists> portal, string orderNumber)
 //   Task<OrderExists> PortalExecuteAsync(this IDataPortal<OrderExists> portal)
 // Also generated in CSLA 11.0.1 and later:
-//   Task<OrderExists> PortalExecuteAsync(this IDataPortal<OrderExists> portal, OrderExists command)
 //   Task<OrderExists> PortalCreateAndExecuteAsync(this IDataPortal<OrderExists> portal, string orderNumber)
 ```
 
@@ -259,12 +255,12 @@ var command = await portal.PortalCreateAndExecuteAsync("4711");
 bool exists = command.Exists;
 ```
 
-Use the command overload when you change the command between the two steps. Always use the returned object:
+To change the command between the two steps, create it with the generated method and pass it to `IDataPortal<T>.ExecuteAsync(command)`. No extension method takes the command object, so `PortalExecuteAsync(command)` fails with CS1501. Always use the returned object:
 
 ```csharp
 var command = await portal.PortalCreateAsync("4711");
 // ... set other input properties ...
-command = await portal.PortalExecuteAsync(command);
+command = await portal.ExecuteAsync(command);
 ```
 
 **Never call the execute method without arguments on a command that gets its input from `[Create]`.** It executes a new command object and does not call any `[Create]` method. It compiles, and no analyzer reports it:
@@ -285,7 +281,7 @@ Rules:
 * An `[Execute]` or `[Create]` method marked with `[NoDataPortalExtension]` is not used for these methods.
 * If an operation method already produces an extension method with the same name and parameter types, that one is generated instead, without a diagnostic.
 
-In CSLA 11.0.0 these methods don't exist: `PortalCreateAndExecuteAsync` fails with CS1061 and `PortalExecuteAsync(command)` with CS1501. Upgrade to 11.0.1, or use the untyped execute for the second step:
+In CSLA 11.0.0 `CreateAndExecute` methods don't exist, so `PortalCreateAndExecuteAsync` fails with CS1061. Upgrade to 11.0.1, or use two steps:
 
 ```csharp
 // CSLA 11.0.0
