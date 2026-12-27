@@ -594,6 +594,7 @@ private async Task Update([Inject] IOrderDal dal)
     LoadProperty(OriginalStatusProperty, ReadProperty(StatusProperty));
 }
 ```
+
 ## Best Practices
 
 1. **Use object-level rules for cross-property validation** - Don't try to validate multiple properties from a single-property rule
