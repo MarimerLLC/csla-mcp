@@ -76,7 +76,7 @@ Services you register with `ConfigureServices` are applied **after** CSLA's own 
 | `CreateScope()` | Creates an `IServiceScope`, for behavior that varies by DI scope |
 | `Dispose()` / `DisposeAsync()` | Disposes the service provider the host owns |
 
-`CslaTestHost` implements both `IDisposable` and `IAsyncDisposable`. Always dispose it, with `using` or in your test cleanup.
+`CslaTestHost` implements both `IDisposable` and `IAsyncDisposable`. Always dispose it, with `using` or in your test cleanup. Finish using the objects it gave you first (see "Use objects before their host is disposed").
 
 ### Example: Business Object Under Test
 
@@ -298,6 +298,32 @@ await using var host = CslaTestHost.Create(t => t.AsPrincipal(principal));
 ```
 
 The same applies to an `async` `[TestInitialize]` and to xUnit `IAsyncLifetime.InitializeAsync`: keep host creation in a synchronous `[TestInitialize]` or the test class constructor, as in the examples above.
+
+### Use objects before their host is disposed
+
+**A business object belongs to the `CslaTestHost` it was created, fetched or saved through. Read, edit, save and assert on it before the host is disposed.** After that, reading or setting a property throws `ObjectDisposedException` ("Cannot access a disposed object"), because the property's authorization check needs the host's service provider. Some members, such as a list's `Count`, still work, so the failure can appear only when the test reads an item's property.
+
+The usual cause is a helper that returns business objects from a host it disposes:
+
+```csharp
+// WRONG: the host is disposed when the helper returns;
+// reading c.Name in the test throws ObjectDisposedException
+private static async Task<List<CustomerInfo>> SearchAsync(ClaimsPrincipal principal, string query)
+{
+    await using var host = CslaTestHost.Create(t => t.AsPrincipal(principal));
+    return [.. await host.GetDataPortal<CustomerList>().FetchAsync(query)];
+}
+
+// RIGHT: copy the values out while the host is alive
+private static async Task<List<(int Id, string Name)>> SearchAsync(ClaimsPrincipal principal, string query)
+{
+    await using var host = CslaTestHost.Create(t => t.AsPrincipal(principal));
+    var list = await host.GetDataPortal<CustomerList>().FetchAsync(query);
+    return [.. list.Select(c => (c.Id, c.Name))];
+}
+```
+
+If the test needs the business objects themselves, create the host in the test method (or test setup) and pass it to the helper.
 
 ## Rule Testers
 
@@ -575,12 +601,13 @@ Clear the cache when rule registration varies from test to test, for example wit
 
 1. **Use one host per test.** Create a `CslaTestHost` per test, or per test class instance in xUnit, and always dispose it.
 2. **Create the host synchronously or in the test method itself.** Not in an `async` helper, `async` `[TestInitialize]` or `IAsyncLifetime.InitializeAsync`: the test principal is lost (MarimerLLC/csla#5196).
-3. **Fake the DAL with `ConfigureServices`.** Register fakes for the services your `[Inject]` parameters need. Your registrations override CSLA's.
-4. **Say which user and roles you need.** The default `TestUser` has no roles. Call `AsUser(name, roles)` when the behavior depends on a role.
-5. **Test rules in isolation with `BusinessRuleTester`,** and test the whole object (rule wiring, `IsValid`, `IsSavable`) through the data portal from a `CslaTestHost`.
-6. **Prefer `ExecuteAsync`.** It works for both sync and async rules.
-7. **Dispose rule test results** with `using`.
-8. **Use `RuleCache` only when registration varies** between tests, and not while tests run in parallel.
+3. **Use business objects only while their host is alive.** Reading a property after the host is disposed throws `ObjectDisposedException`.
+4. **Fake the DAL with `ConfigureServices`.** Register fakes for the services your `[Inject]` parameters need. Your registrations override CSLA's.
+5. **Say which user and roles you need.** The default `TestUser` has no roles. Call `AsUser(name, roles)` when the behavior depends on a role.
+6. **Test rules in isolation with `BusinessRuleTester`,** and test the whole object (rule wiring, `IsValid`, `IsSavable`) through the data portal from a `CslaTestHost`.
+7. **Prefer `ExecuteAsync`.** It works for both sync and async rules.
+8. **Dispose rule test results** with `using`.
+9. **Use `RuleCache` only when registration varies** between tests, and not while tests run in parallel.
 
 ## Related Documentation
 
