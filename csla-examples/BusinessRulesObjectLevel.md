@@ -491,47 +491,49 @@ public class MutuallyExclusive : BusinessRule
 
 ### Pattern 3: Workflow State Validation
 
-Validate object state transitions:
+Validate object state transitions. By the time a rule runs, the property already holds the new value, and the object doesn't keep the old one: `ReadProperty(target, StatusProperty)` and `context.InputPropertyValues[StatusProperty]` return the same value. Keep the last saved status in a second property and compare the two:
 
 ```csharp
 public class ValidStatusTransition : BusinessRule
 {
+    private static readonly Dictionary<string, string[]> _validTransitions = new()
+    {
+        { "Draft", new[] { "Pending", "Cancelled" } },
+        { "Pending", new[] { "Approved", "Rejected", "Cancelled" } },
+        { "Approved", new[] { "Completed", "Cancelled" } },
+        { "Rejected", new[] { "Draft" } },
+        { "Completed", Array.Empty<string>() },  // Final state
+        { "Cancelled", Array.Empty<string>() }   // Final state
+    };
+
+    private IPropertyInfo _originalStatusProperty;
     private IPropertyInfo _statusProperty;
 
-    public ValidStatusTransition(IPropertyInfo statusProperty)
-        : base(null)
+    public ValidStatusTransition(IPropertyInfo originalStatusProperty, IPropertyInfo statusProperty)
+        : base(null)  // Object-level
     {
+        _originalStatusProperty = originalStatusProperty;
         _statusProperty = statusProperty;
+
+        InputProperties.Add(originalStatusProperty);
         InputProperties.Add(statusProperty);
     }
 
     protected override void Execute(IRuleContext context)
     {
-        var target = (Order)context.Target;
+        string oldStatus = (string)context.InputPropertyValues[_originalStatusProperty];
         string newStatus = (string)context.InputPropertyValues[_statusProperty];
-        string oldStatus = ReadProperty(target, _statusProperty) as string;
 
         if (oldStatus == newStatus)
             return;
 
-        // Define valid transitions
-        var validTransitions = new Dictionary<string, string[]>
-        {
-            { "Draft", new[] { "Pending", "Cancelled" } },
-            { "Pending", new[] { "Approved", "Rejected", "Cancelled" } },
-            { "Approved", new[] { "Completed", "Cancelled" } },
-            { "Rejected", new[] { "Draft" } },
-            { "Completed", Array.Empty<string>() },  // Final state
-            { "Cancelled", Array.Empty<string>() }   // Final state
-        };
-
-        if (!validTransitions.ContainsKey(oldStatus))
+        if (!_validTransitions.TryGetValue(oldStatus, out var allowed))
         {
             context.AddErrorResult($"Invalid current status: {oldStatus}");
             return;
         }
 
-        if (!validTransitions[oldStatus].Contains(newStatus))
+        if (!allowed.Contains(newStatus))
         {
             context.AddErrorResult($"Cannot transition from {oldStatus} to {newStatus}");
         }
@@ -539,6 +541,59 @@ public class ValidStatusTransition : BusinessRule
 }
 ```
 
+**Usage:** load `OriginalStatus` with the same value as `Status` in every operation that creates, fetches or saves the object:
+
+```csharp
+// The status as last saved; not shown in the UI and never set by it
+public static readonly PropertyInfo<string> OriginalStatusProperty = RegisterProperty<string>(nameof(OriginalStatus));
+private string OriginalStatus => ReadProperty(OriginalStatusProperty);
+
+public static readonly PropertyInfo<string> StatusProperty = RegisterProperty<string>(nameof(Status));
+public string Status
+{
+    get => GetProperty(StatusProperty);
+    set => SetProperty(StatusProperty, value);
+}
+
+protected override void AddBusinessRules()
+{
+    base.AddBusinessRules();
+    BusinessRules.AddRule(new ValidStatusTransition(OriginalStatusProperty, StatusProperty));
+}
+
+// Setting a property doesn't run object-level rules, so run them here
+protected override void CheckPropertyRules(IPropertyInfo property)
+{
+    base.CheckPropertyRules(property);
+    CheckObjectRules();
+}
+
+[Create]
+private async Task Create()
+{
+    LoadProperty(StatusProperty, "Draft");
+    LoadProperty(OriginalStatusProperty, "Draft");
+    await BusinessRules.CheckRulesAsync();
+}
+
+[Fetch]
+private async Task Fetch(int id, [Inject] IOrderDal dal)
+{
+    var data = await dal.GetAsync(id);
+    LoadProperty(StatusProperty, data.Status);
+    LoadProperty(OriginalStatusProperty, data.Status);
+    await BusinessRules.CheckRulesAsync();
+}
+
+[Update]
+private async Task Update([Inject] IOrderDal dal)
+{
+    await dal.UpdateStatusAsync(ReadProperty(StatusProperty));
+
+    // Saved: the next change starts from this status. Do the same in [Insert].
+    LoadProperty(OriginalStatusProperty, ReadProperty(StatusProperty));
+}
+```
 ## Best Practices
 
 1. **Use object-level rules for cross-property validation** - Don't try to validate multiple properties from a single-property rule
