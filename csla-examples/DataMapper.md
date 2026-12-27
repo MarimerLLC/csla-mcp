@@ -10,24 +10,6 @@ The `DataMapper` class in the `Csla.Data` namespace provides utilities for mappi
 
 The simplest form of `DataMapper.Map()` copies all matching public properties from a source object to a target object:
 
-**CSLA 9:**
-
-```csharp
-[Fetch]
-private async Task Fetch(int id, [Inject] ICustomerDal customerDal)
-{
-    // Get data from DAL
-    var customerData = await customerDal.Get(id);
-
-    // Map all matching properties from DAL object to business object
-    Csla.Data.DataMapper.Map(customerData, this);
-
-    BusinessRules.CheckRules();
-}
-```
-
-**CSLA 10 and later:**
-
 ```csharp
 [Fetch]
 private async Task Fetch(int id, [Inject] ICustomerDal customerDal)
@@ -42,7 +24,7 @@ private async Task Fetch(int id, [Inject] ICustomerDal customerDal)
 }
 ```
 
-> **Note:** In CSLA 10 and later, it is recommended to use `await BusinessRules.CheckRulesAsync()` instead of `BusinessRules.CheckRules()` to ensure that asynchronous business rules execute properly. (`CheckRulesAsync()` is not a protected method of `BusinessBase`; call it through the `BusinessRules` property.)
+> **Note:** In every CSLA version, use `await BusinessRules.CheckRulesAsync()` instead of `BusinessRules.CheckRules()`, which doesn't wait for asynchronous business rules to complete. (`CheckRulesAsync()` is not a protected method of `BusinessBase`; call it through the `BusinessRules` property.)
 
 This approach works when:
 - Property names match between source and target objects
@@ -66,7 +48,7 @@ private async Task Fetch(int id, [Inject] ICustomerDal customerDal)
     // Set ignored properties manually if needed
     LoadProperty(CreatedDateProperty, DateTime.Now);
 
-    await BusinessRules.CheckRulesAsync();  // Use BusinessRules.CheckRules() in CSLA 9
+    await BusinessRules.CheckRulesAsync();
 }
 ```
 
@@ -101,7 +83,7 @@ private async Task Fetch(int id, [Inject] ICustomerDal customerDal)
     // Perform the mapping using the DataMap
     Csla.Data.DataMapper.Map(customerData, this, map);
 
-    await BusinessRules.CheckRulesAsync();  // Use BusinessRules.CheckRules() in CSLA 9
+    await BusinessRules.CheckRulesAsync();
 }
 ```
 
@@ -192,7 +174,7 @@ var value = Csla.Data.DataMapper.GetFieldValue(target, "_id");
 1. **Use the simplest approach** - Start with basic `Map(source, target)` unless you need special handling
 2. **Use ignore lists** when a few properties need special handling
 3. **Use DataMap** when property names differ significantly or you need complex mappings
-4. **Always check business rules after mapping** - Use `await BusinessRules.CheckRulesAsync()` in CSLA 10 and later, or `BusinessRules.CheckRules()` in CSLA 9 after mapping data in Fetch/Create operations
+4. **Always check business rules after mapping** - Use `await BusinessRules.CheckRulesAsync()` after mapping data in Fetch/Create operations
 5. **Consider type compatibility** - While DataMapper handles many conversions, ensure your types are reasonably compatible
 6. **Map efficiently** - Mapping in one call is more efficient than multiple `LoadProperty` calls for many properties
 
@@ -206,7 +188,7 @@ private async Task Fetch(int id, [Inject] IPersonDal dal)
 {
     var data = await dal.Get(id);
     Csla.Data.DataMapper.Map(data, this);
-    await BusinessRules.CheckRulesAsync();  // Use BusinessRules.CheckRules() in CSLA 9
+    await BusinessRules.CheckRulesAsync();
 }
 ```
 
@@ -219,7 +201,7 @@ private async Task Fetch(int id, [Inject] IOrderDal dal)
     var data = await dal.Get(id);
     // Don't map Total - it will be calculated by business rules
     Csla.Data.DataMapper.Map(data, this, "Total");
-    await BusinessRules.CheckRulesAsync();  // Use BusinessRules.CheckRules() in CSLA 9
+    await BusinessRules.CheckRulesAsync();
 }
 ```
 
@@ -237,7 +219,7 @@ private async Task Fetch(int id, [Inject] IProductDal dal)
     map.AddPropertyMapping("UnitPrice", "Price");
 
     Csla.Data.DataMapper.Map(data, this, map);
-    await BusinessRules.CheckRulesAsync();  // Use BusinessRules.CheckRules() in CSLA 9
+    await BusinessRules.CheckRulesAsync();
 }
 ```
 

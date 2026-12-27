@@ -143,17 +143,17 @@ Analyzer **CSLA0033** warns at build time about an operation that doesn't visibl
 // Wrong: Create doesn't load Items; CSLA0033 at build time,
 // InvalidOperationException (in a DataPortalException) at run time
 [Create]
-private void Create()
+private async Task Create()
 {
-    BusinessRules.CheckRules();
+    await BusinessRules.CheckRulesAsync();
 }
 
 // Right
 [Create]
-private void Create([Inject] IChildDataPortal<OrderItemList> itemsPortal)
+private async Task Create([Inject] IChildDataPortal<OrderItemList> itemsPortal)
 {
-    LoadProperty(ItemsProperty, itemsPortal.CreateChild());
-    BusinessRules.CheckRules();
+    LoadProperty(ItemsProperty, await itemsPortal.CreateChildAsync());
+    await BusinessRules.CheckRulesAsync();
 }
 ```
 

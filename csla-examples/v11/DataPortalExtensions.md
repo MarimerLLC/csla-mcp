@@ -34,9 +34,9 @@ namespace MyApp.Business
     public partial string Name { get; set; }
 
     [Create]
-    private void New()
+    private async Task New()
     {
-      BusinessRules.CheckRules();
+      await BusinessRules.CheckRulesAsync();
     }
 
     [Fetch]

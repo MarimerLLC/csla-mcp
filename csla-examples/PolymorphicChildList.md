@@ -127,12 +127,12 @@ public partial class AssetSurveyResult : SurveyResult<AssetSurveyResult>
     public override string Describe() => $"Asset {AssetTag} ({Condition})";
 
     [FetchChild]
-    private void FetchChild(SurveyResultData data)
+    private async Task FetchChild(SurveyResultData data)
     {
         LoadCommon(data);
         LoadProperty(AssetTagProperty, data.AssetTag);
         LoadProperty(ConditionProperty, data.Condition);
-        BusinessRules.CheckRules();
+        await BusinessRules.CheckRulesAsync();
     }
 
     [InsertChild]
@@ -179,12 +179,12 @@ public partial class ContactSurveyResult : SurveyResult<ContactSurveyResult>
     public override string Describe() => $"Contact {ContactName} <{ContactEmail}>";
 
     [FetchChild]
-    private void FetchChild(SurveyResultData data)
+    private async Task FetchChild(SurveyResultData data)
     {
         LoadCommon(data);
         LoadProperty(ContactNameProperty, data.ContactName);
         LoadProperty(ContactEmailProperty, data.ContactEmail);
-        BusinessRules.CheckRules();
+        await BusinessRules.CheckRulesAsync();
     }
 
     [InsertChild]

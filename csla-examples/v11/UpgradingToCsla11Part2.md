@@ -214,10 +214,10 @@ Replace this CSLA 10 workaround:
 ```csharp
 // CSLA 10: calculated values made a freshly fetched object dirty
 [Fetch]
-private void Fetch(int id, [Inject] IOrderDal dal)
+private async Task Fetch(int id, [Inject] IOrderDal dal)
 {
   // ... load properties
-  BusinessRules.CheckRules();
+  await BusinessRules.CheckRulesAsync();
   MarkOld();   // or MarkClean(), only to undo dirtiness from calculated values
 }
 ```

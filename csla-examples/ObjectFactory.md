@@ -117,23 +117,23 @@ public class PersonFactory : ObjectFactory
     public PersonFactory(ApplicationContext applicationContext)
         : base(applicationContext) { }
 
-    public PersonEdit Create()
+    public async Task<PersonEdit> Create()
     {
         var obj = ApplicationContext.CreateInstanceDI<PersonEdit>();
         LoadProperty(obj, PersonEdit.NameProperty, string.Empty);
         MarkNew(obj);
-        CheckRules(obj);
+        await CheckRulesAsync(obj);
         return obj;
     }
 
-    public PersonEdit Fetch(int id)
+    public async Task<PersonEdit> Fetch(int id)
     {
         var obj = ApplicationContext.CreateInstanceDI<PersonEdit>();
         // ... read data for id ...
         LoadProperty(obj, PersonEdit.IdProperty, id);
         LoadProperty(obj, PersonEdit.NameProperty, "Loaded name");
         MarkOld(obj);
-        CheckRules(obj);
+        await CheckRulesAsync(obj);
         return obj;
     }
 
@@ -367,7 +367,7 @@ The `ObjectFactory` base class exposes these `protected` members:
 | `MarkNew(obj)` | Marks the object as new |
 | `MarkOld(obj)` | Marks the object as old (not new, not dirty) |
 | `MarkAsChild(obj)` | Marks the object as a child |
-| `CheckRules(obj)` / `CheckRulesAsync(obj)` | Runs the object's business rules |
+| `CheckRulesAsync(obj)` / `CheckRules(obj)` | Runs the object's business rules. Prefer `await CheckRulesAsync(obj)`; `CheckRules(obj)` doesn't wait for async rules |
 | `WaitForIdle(obj)` / `WaitForIdle(obj, ct)` | Waits for async rules to finish |
 | `SetIsReadOnly(obj, value)` | Sets `IsReadOnly` on read-only lists |
 | `FieldExists(obj, propertyInfo)` | Checks whether a managed field has been loaded |
@@ -488,7 +488,7 @@ var line = await childPortal.CreateChildAsync();
 2. **Inherit from `Csla.Server.ObjectFactory`** and pass `ApplicationContext` to the base constructor.
 3. **Create objects with `ApplicationContext.CreateInstanceDI<T>()`.** Never use `new`.
 4. **Always set object state.** Call `MarkNew` after create, `MarkOld` after fetch/insert/update, and `MarkNew` after deleting a persisted object in `Update`.
-5. **Run rules after loading.** Call `CheckRules`/`CheckRulesAsync` after create and fetch.
+5. **Run rules after loading.** Call `await CheckRulesAsync(obj)`, not `CheckRules(obj)`, after create and fetch.
 6. **Use `LoadProperty` for loading data.** It avoids rules, authorization, and change events.
 7. **On CSLA 10.2+, inject per-call dependencies with `[Inject]`.** On older versions, use constructor injection.
 8. **Return the object** from `Create`, `Fetch`, `Update`, and `Execute`.

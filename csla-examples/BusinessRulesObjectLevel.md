@@ -345,7 +345,7 @@ The object state is available only when the check has an object: `IsSavable` on 
 
 ### Manual Trigger
 
-Object-level rules run when `BusinessRules.CheckRules()` or `BusinessRules.CheckRulesAsync()` is called:
+Object-level rules run when `BusinessRules.CheckRulesAsync()` (preferred) or `BusinessRules.CheckRules()` is called:
 
 ```csharp
 [Create]

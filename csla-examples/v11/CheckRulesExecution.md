@@ -4,6 +4,7 @@ This document applies to CSLA 11. It describes how `BusinessRules.CheckRules()` 
 
 ## Summary for code generation
 
+* Call `await BusinessRules.CheckRulesAsync()` wherever the code can await. The synchronous `CheckRules()` doesn't wait for async rules. Everything below about `CheckRules()` applies to both. See `BusinessRules.md`.
 * `CheckRules()` runs **every property rule once**, ordered by `Priority` **across all properties** (lowest first), then reruns only rules whose inputs were changed by **rule output values** (`context.AddOutValue`).
 * Set values from a rule with `context.AddOutValue(property, value)`. A rule that writes the property some other way (for example by casting `context.Target` and setting a property) does **not** cause dependent rules to rerun during `CheckRules()`.
 * `CascadeIfDirty` has no effect in `CheckRules()`. It still applies when a property is set and to `CheckRules(property)`.
@@ -58,9 +59,9 @@ public partial class OrderEdit : BusinessBase<OrderEdit>
     }
 
     [Create]
-    private void Create()
+    private async Task Create()
     {
-        BusinessRules.CheckRules();
+        await BusinessRules.CheckRulesAsync();
     }
 }
 ```
