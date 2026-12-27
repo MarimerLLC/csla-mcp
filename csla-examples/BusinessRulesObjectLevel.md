@@ -12,7 +12,7 @@ Most business rules are property-level rules that validate or calculate individu
 - Check overall object state
 - Control object-level authorization (Create, Get, Edit, Delete)
 - Run when `CheckRules()` or `CheckRulesAsync()` is called
-- Can run when any dependent property changes
+- Do **not** run when a property is set, unless you override `CheckPropertyRules` (see [Running Object-Level Rules When a Property Changes](#running-object-level-rules-when-a-property-changes))
 
 ## Object-Level Validation Rules
 
@@ -63,17 +63,21 @@ protected override void AddBusinessRules()
 
     // Object-level rule
     BusinessRules.AddRule(new ValidDateRange(StartDateProperty, EndDateProperty));
+}
 
-    // Trigger object-level rule when either property changes
-    BusinessRules.AddRule(new Dependency(StartDateProperty, null));  // null = object level
-    BusinessRules.AddRule(new Dependency(EndDateProperty, null));
+// Run object-level rules whenever a property is set
+protected override void CheckPropertyRules(IPropertyInfo property)
+{
+    base.CheckPropertyRules(property);
+    CheckObjectRules();
 }
 ```
 
 **Key Points:**
 - Pass `null` as the primary property to create an object-level rule
 - Object-level errors appear in `BusinessRules.BrokenRules` but not associated with a specific property
-- Use `Dependency(property, null)` to trigger object-level rules when properties change
+- Setting `StartDate` or `EndDate` does not run the rule by itself; the `CheckPropertyRules` override does that
+- Never use `Dependency(property, null)` to trigger object-level rules; it throws an exception
 
 ### Multi-Property Validation
 
@@ -359,25 +363,79 @@ private async Task Create()
 }
 ```
 
-### Automatic Trigger with Dependencies
+### Running Object-Level Rules When a Property Changes
 
-Set up dependencies to trigger object-level rules when properties change:
+Setting a property runs the rules for that property, not the object-level rules, even when the property is in an object-level rule's `InputProperties`. `Dependency` can't change that: it links a property to other properties, never to the object.
+
+```csharp
+// Wrong: throws ArgumentNullException when the rule is created
+BusinessRules.AddRule(new Dependency(StartDateProperty, null));
+
+// Wrong: throws NullReferenceException when StartDate is set
+BusinessRules.AddRule(new Dependency(StartDateProperty, (IPropertyInfo)null));
+```
+
+**Right: override `CheckPropertyRules` in the business class and call `CheckObjectRules()`:**
 
 ```csharp
 protected override void AddBusinessRules()
 {
     base.AddBusinessRules();
-
-    // Object-level rule
     BusinessRules.AddRule(new ValidDateRange(StartDateProperty, EndDateProperty));
+}
 
-    // Trigger object-level rules when these properties change
-    BusinessRules.AddRule(new Dependency(StartDateProperty, null));  // null = object level
-    BusinessRules.AddRule(new Dependency(EndDateProperty, null));
+protected override void CheckPropertyRules(IPropertyInfo property)
+{
+    base.CheckPropertyRules(property);  // property-level rules first
+    CheckObjectRules();                 // then every object-level rule
 }
 ```
 
-When `StartDate` or `EndDate` changes, `ValidDateRange` will automatically run.
+- Call the protected `CheckObjectRules()` method of the business object, not `BusinessRules.CheckObjectRules()`. The protected method also raises `PropertyChanged`, so the UI refreshes `IsValid` and `IsSavable`.
+- This runs **all** object-level rules every time any property is set. Keep object-level rules fast and synchronous.
+- Don't call `CheckObjectRules()` only for the properties the rule reads. If another rule changes `StartDate` with `context.AddOutValue`, `CheckPropertyRules` is called for the property the user set, not for `StartDate`.
+- A synchronous rule's output values are set before `CheckObjectRules()` runs. An async rule's output values are not: object-level rules don't run again when an async rule completes. Use property-level rules in that case.
+
+**Alternative: use property-level rules.** If the error can be shown next to a field, give the rule a primary property. CSLA then runs it automatically, with no override and no `Dependency` rule:
+
+```csharp
+public class ValidDateRange : BusinessRule
+{
+    private IPropertyInfo _startDateProperty;
+    private IPropertyInfo _endDateProperty;
+
+    public ValidDateRange(IPropertyInfo primaryProperty, IPropertyInfo startDateProperty, IPropertyInfo endDateProperty)
+        : base(primaryProperty)  // property-level rule
+    {
+        _startDateProperty = startDateProperty;
+        _endDateProperty = endDateProperty;
+
+        InputProperties.Add(startDateProperty);
+        InputProperties.Add(endDateProperty);
+    }
+
+    protected override void Execute(IRuleContext context)
+    {
+        DateTime startDate = (DateTime)context.InputPropertyValues[_startDateProperty];
+        DateTime endDate = (DateTime)context.InputPropertyValues[_endDateProperty];
+
+        if (startDate > endDate)
+            context.AddErrorResult("Start date must be before end date");
+    }
+}
+```
+
+```csharp
+// Runs when EndDate is set, and when StartDate is set because StartDate is an input property
+BusinessRules.AddRule(new ValidDateRange(EndDateProperty, StartDateProperty, EndDateProperty));
+
+// Add this only if another rule sets StartDate with AddOutValue: that runs the rules
+// whose primary property is StartDate, not the rules that use it as an input.
+// The error can then be listed for both properties.
+BusinessRules.AddRule(new ValidDateRange(StartDateProperty, StartDateProperty, EndDateProperty));
+```
+
+The rule that sets `StartDate` must also list it in its `AffectedProperties`.
 
 ## Displaying Object-Level Errors
 
@@ -541,8 +599,8 @@ public class ValidStatusTransition : BusinessRule
 
 ## Best Practices
 
-1. **Use object-level rules for cross-property validation** - Don't try to validate multiple properties from a single-property rule
-2. **Set up dependencies** - Use `Dependency(property, null)` to trigger object-level rules automatically
+1. **Use object-level rules for validation that belongs to no single field** - If the error can be shown next to a field, use a property-level rule that lists the other properties in `InputProperties`
+2. **Run object-level rules on property changes** - Override `CheckPropertyRules` and call `CheckObjectRules()`; `Dependency(property, null)` throws
 3. **Display object-level errors prominently** - They're not tied to a specific field in the UI
 4. **Use for complex authorization** - Object-level authorization can check multiple properties and object state
 5. **Keep rules focused** - Even object-level rules should have a single responsibility
@@ -554,7 +612,7 @@ public class ValidStatusTransition : BusinessRule
 
 - Object-level rules have `PrimaryProperty == null`
 - Object-level errors appear in `BrokenRulesCollection` with an empty or null `Property` value
-- Use `Dependency(property, null)` to trigger object-level rules when specific properties change
+- Object-level rules run on `CheckRules()`, `CheckRulesAsync()` and `CheckObjectRules()`, not when a property is set; override `CheckPropertyRules` to run them then
 - Object-level authorization rules control Create, Get, Edit, and Delete operations
 - Register every `CreateObject`/`GetObject`/`EditObject`/`DeleteObject` rule in `[ObjectAuthorizationRules]` (or a static `AddObjectAuthorizationRules` method); CSLA loads these before any instance exists
 - Object-level authorization rules added in `AddBusinessRules` don't exist until the first instance of the type is created, so earlier checks find no rule and allow the action
