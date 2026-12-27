@@ -177,25 +177,25 @@ A legacy-named method without an attribute is never called. Usually the data por
 
 ```csharp
 // CSLA 10: called by name. CSLA 11: NEVER called; BusinessBase.Child_Create() runs instead.
-private void Child_Create()
+private async Task Child_Create()
 {
   LoadProperty(QuantityProperty, 1);
-  BusinessRules.CheckRules();
+  await BusinessRules.CheckRulesAsync();
 }
 
 // CSLA 11: add the attribute (or override the base method instead)
 [CreateChild]
-private void Child_Create()
+private async Task Child_Create()
 {
   LoadProperty(QuantityProperty, 1);
-  BusinessRules.CheckRules();
+  await BusinessRules.CheckRulesAsync();
 }
 
 // Also correct: an override inherits [CreateChild] from the base method
 protected override void Child_Create()
 {
   LoadProperty(QuantityProperty, 1);
-  base.Child_Create();   // checks rules
+  base.Child_Create();   // calls CheckRules(), which doesn't wait for async rules
 }
 ```
 
@@ -304,9 +304,9 @@ public partial class Order : BusinessBase<Order>
   public partial LineItemList LineItems { get; private set; }
 
   [Create]
-  private void Create()   // CSLA 11: CSLA0033, and the data portal throws at the end of Create
+  private async Task Create()   // CSLA 11: CSLA0033, and the data portal throws at the end of Create
   {
-    BusinessRules.CheckRules();
+    await BusinessRules.CheckRulesAsync();
   }
 }
 ```
@@ -316,10 +316,10 @@ After, pick one per property:
 ```csharp
 // 1. Load it on every path (recommended for a child that always exists)
 [Create]
-private void Create([Inject] IChildDataPortal<LineItemList> itemsPortal)
+private async Task Create([Inject] IChildDataPortal<LineItemList> itemsPortal)
 {
-  LoadProperty(LineItemsProperty, itemsPortal.CreateChild());
-  BusinessRules.CheckRules();
+  LoadProperty(LineItemsProperty, await itemsPortal.CreateChildAsync());
+  await BusinessRules.CheckRulesAsync();
 }
 
 // 2. Or declare it nullable when it can legitimately be absent (keeps RegisterProperty)

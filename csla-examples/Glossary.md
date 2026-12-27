@@ -294,9 +294,9 @@ Example: `BusinessRules.AddRule(new Rules.CommonRules.IsInRole(AuthorizationActi
 
 ### Rule Checking
 
-Call `BusinessRules.CheckRules()` or `await BusinessRules.CheckRulesAsync()` at the end of data portal operations to run all rules and populate validation state.
+Call `await BusinessRules.CheckRulesAsync()` at the end of create and fetch data portal operations to run all rules and populate validation state.
 
-**When to use async**: Use `BusinessRules.CheckRulesAsync()` (there is no protected `CheckRulesAsync()` method on `BusinessBase`) when the business class has any async business rules. It also works with synchronous rules, making it the recommended default approach.
+**Async is the default**: Always await `BusinessRules.CheckRulesAsync()` where the code can await, even when all rules are synchronous. The synchronous `BusinessRules.CheckRules()` doesn't wait for async rules, so use it only where the code can't await, such as an `OnChildChanged` override. There is no protected `CheckRulesAsync()` method on `BusinessBase`; call it through the `BusinessRules` property. See `BusinessRules.md`.
 
 ## Common Patterns and Best Practices
 

@@ -272,10 +272,47 @@ public class Order : BusinessBase<Order>
 }
 ```
 
+## Running Rules Manually
+
+**Rule:** `await BusinessRules.CheckRulesAsync()` wherever the code can await, even if the class has only synchronous rules today. This applies to every CSLA version covered here (9, 10 and 11) and to `CheckRulesAsync(property)`.
+
+`CheckRules()` starts async rules but doesn't wait for them. Code after it sees the object before those rules have finished: `IsBusy` is `true`, and `IsValid` can be `true` for an object that is about to become invalid.
+
+```csharp
+// Wrong: async rules are still running when CheckRules returns
+[Fetch]
+private void Fetch(int id, [Inject] ICustomerDal dal)
+{
+    // ... load properties ...
+    BusinessRules.CheckRules();
+}
+
+// Right: every rule, sync and async, is complete when the await returns
+[Fetch]
+private async Task Fetch(int id, [Inject] ICustomerDal dal)
+{
+    // ... load properties ...
+    await BusinessRules.CheckRulesAsync();
+}
+```
+
+When you change an operation method from `void` to `async Task`:
+
+- Call it with the async data portal methods (`CreateAsync`, `FetchAsync`). A synchronous call such as `portal.Create()` throws a `DataPortalException` caused by `NotSupportedException` ("Cannot synchronously call Create which is an asynchronous method").
+- Create and fetch children with `await childPortal.CreateChildAsync()` / `FetchChildAsync()`. The synchronous `CreateChild()` / `FetchChild()` block the thread until the child's async operation completes.
+- Never call `BusinessRules.CheckRulesAsync()` without `await`, and never block on it with `.Result` or `.Wait()`.
+
+Use the synchronous `CheckRules()` only where the code can't await:
+
+- In an override that returns `void`, such as `OnChildChanged` or `Child_Create`. In `OnChildChanged`, call `BusinessRules.CheckRules(property)` before `base.OnChildChanged(e)`; don't make it `async void` in order to await, because that delays the base call or runs the rules after it. For a child create, write your own `[CreateChild] private async Task CreateChild()` instead of overriding `Child_Create`.
+- In an operation method that callers must run through the synchronous data portal methods.
+
+In these cases async rules complete in the background. `await obj.WaitForIdle()` before reading `IsValid` or saving.
+
 ## Notes
 
 - Rules execute automatically when properties change via `SetProperty()`
 - Rules do not execute when using `LoadProperty()` (typically used in data portal methods)
-- Use `BusinessRules.CheckRules()` or `await BusinessRules.CheckRulesAsync()` (recommended when any rules are async) to manually trigger rule execution
+- To run rules yourself, use `await BusinessRules.CheckRulesAsync()`, not `BusinessRules.CheckRules()`. See [Running Rules Manually](#running-rules-manually)
 - Async rules run in the background and complete asynchronously
 - Rule results are cached - rules only re-execute when input properties change

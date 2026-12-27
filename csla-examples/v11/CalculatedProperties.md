@@ -55,20 +55,20 @@ public partial class LineItemEdit : BusinessBase<LineItemEdit>
     }
 
     [CreateChild]
-    private void CreateChild()
+    private async Task CreateChild()
     {
-        BusinessRules.CheckRules();
+        await BusinessRules.CheckRulesAsync();
     }
 
     [FetchChild]
-    private void FetchChild(LineItemData data)
+    private async Task FetchChild(LineItemData data)
     {
         using (BypassPropertyChecks)
         {
             Quantity = data.Quantity;
             Price = data.Price;
         }
-        BusinessRules.CheckRules();   // calculates LineTotal; the object stays clean
+        await BusinessRules.CheckRulesAsync();   // calculates LineTotal; the object stays clean
     }
 }
 
@@ -183,19 +183,19 @@ public decimal LineTotal => GetProperty(LineTotalProperty);
 ```csharp
 // Wrong in CSLA 11: undoing dirty state caused by calculated values
 [Fetch]
-private void Fetch(int id, [Inject] IOrderDal dal)
+private async Task Fetch(int id, [Inject] IOrderDal dal)
 {
     // ... load values ...
-    BusinessRules.CheckRules();
+    await BusinessRules.CheckRulesAsync();
     MarkClean();
 }
 
 // Right: mark the calculated properties [CalculatedProperty] and just check rules
 [Fetch]
-private void Fetch(int id, [Inject] IOrderDal dal)
+private async Task Fetch(int id, [Inject] IOrderDal dal)
 {
     // ... load values ...
-    BusinessRules.CheckRules();
+    await BusinessRules.CheckRulesAsync();
 }
 ```
 

@@ -17,9 +17,9 @@ public partial class PersonEdit : BusinessBase<PersonEdit>
   public partial string Name { get; set; }
 
   [Create]
-  private void Create()
+  private async Task Create()
   {
-    BusinessRules.CheckRules();
+    await BusinessRules.CheckRulesAsync();
   }
 
   [Fetch]
@@ -78,14 +78,14 @@ partial class PersonEdit : global::MyApp.PersonEdit.IDataPortalOperations,
   [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
   internal interface IDataPortalOperations
   {
-    void Create();
+    global::System.Threading.Tasks.Task Create();
     global::System.Threading.Tasks.Task Fetch__Int32(int id, global::MyApp.IPersonDal dal);
     global::System.Threading.Tasks.Task Insert(global::MyApp.IPersonDal dal);
     global::System.Threading.Tasks.Task Update(global::MyApp.IPersonDal dal);
     global::System.Threading.Tasks.Task DeleteSelf(global::MyApp.IPersonDal dal);
   }
 
-  void IDataPortalOperations.Create() => Create();
+  global::System.Threading.Tasks.Task IDataPortalOperations.Create() => Create();
   global::System.Threading.Tasks.Task IDataPortalOperations.Fetch__Int32(int id, global::MyApp.IPersonDal dal) => Fetch(id, dal);
   // ... one forwarding member per operation method
 
@@ -174,9 +174,9 @@ public abstract partial class AppBase<T> : BusinessBase<T>
     where T : AppBase<T>
 {
     [Create, RunLocal]
-    protected virtual void Create(MyCriteria<T> criteria)
+    protected virtual async Task Create(MyCriteria<T> criteria)
     {
-        BusinessRules.CheckRules();
+        await BusinessRules.CheckRulesAsync();
     }
 
     [InsertChild]
